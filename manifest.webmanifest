@@ -1,6 +1,6 @@
 {
-  "name": "Dokalculadora",
-  "short_name": "Dokalculadora",
+  "name": "Dokkanculadora",
+  "short_name": "Dokkanculadora",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#080f1c",
