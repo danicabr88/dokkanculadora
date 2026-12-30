@@ -1,0 +1,385 @@
+// DokkanDB GLB 17780015 · event-stats + enemy-skills-by-ids
+const meteorSkills = [
+  {
+    "id": 535600,
+    "name": "ATK Boost",
+    "description": "ATK +50% for 2 turns \nfrom the character's entry turn",
+    "efficacy_type": 23,
+    "eff_value1": 50,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": 2,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535610,
+    "name": "DEF Boost",
+    "description": "DEF +50% for 2 turns \nfrom the character's entry turn",
+    "efficacy_type": 23,
+    "eff_value1": 0,
+    "eff_value2": 50,
+    "probability": 100,
+    "turn": 2,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535620,
+    "name": "ATK Boost",
+    "description": "ATK +5% with each turn passed (up to 50%)",
+    "efficacy_type": 25,
+    "eff_value1": 5,
+    "eff_value2": 50,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535630,
+    "name": "Lowered DEF",
+    "description": "Enemies' DEF -50% when HP is 50% or less",
+    "efficacy_type": 23,
+    "eff_value1": 0,
+    "eff_value2": 50,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": "{\"source\":\"27\",\"compiled\":27}",
+    "causality_rows": [
+      {
+        "id": 27,
+        "cau_val1": 50,
+        "cau_val2": 0,
+        "cau_val3": 0,
+        "causality_type": 2
+      }
+    ],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535640,
+    "name": "ATK Boost",
+    "description": "ATK +100% when HP is 50% or less",
+    "efficacy_type": 23,
+    "eff_value1": 100,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": "{\"source\":\"27\",\"compiled\":27}",
+    "causality_rows": [
+      {
+        "id": 27,
+        "cau_val1": 50,
+        "cau_val2": 0,
+        "cau_val3": 0,
+        "causality_type": 2
+      }
+    ],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535650,
+    "name": "Critical Hit",
+    "description": "Medium chance of performing a critical hit \nwhen attacking",
+    "efficacy_type": 26,
+    "eff_value1": 30,
+    "eff_value2": 80,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535660,
+    "name": "ATK Boost",
+    "description": "ATK +10% with each attack received",
+    "efficacy_type": 25,
+    "eff_value1": 10,
+    "eff_value2": 9999,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": "{\"source\":\"24\",\"compiled\":24}",
+    "causality_rows": [
+      {
+        "id": 24,
+        "cau_val1": 0,
+        "cau_val2": 0,
+        "cau_val3": 0,
+        "causality_type": 24
+      }
+    ],
+    "exec_timing_type": 5
+  },
+  {
+    "id": 535670,
+    "name": "Lowered DEF",
+    "description": "Enemies' DEF -30%",
+    "efficacy_type": 23,
+    "eff_value1": 0,
+    "eff_value2": 30,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535680,
+    "name": "Change Ki Spheres (Random)",
+    "description": "Randomly changes all Ki Spheres",
+    "efficacy_type": 6,
+    "eff_value1": null,
+    "eff_value2": null,
+    "probability": 100,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535690,
+    "name": "ATK Boost",
+    "description": "All allies' ATK +20% with \neach attack received (up to 200%)",
+    "efficacy_type": 25,
+    "eff_value1": 20,
+    "eff_value2": 200,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": "{\"source\":\"24\",\"compiled\":24}",
+    "causality_rows": [
+      {
+        "id": 24,
+        "cau_val1": 0,
+        "cau_val2": 0,
+        "cau_val3": 0,
+        "causality_type": 24
+      }
+    ],
+    "exec_timing_type": 5
+  },
+  {
+    "id": 535700,
+    "name": "ATK Boost",
+    "description": "ATK +50% on the 1st turn \nfrom the character's entry turn",
+    "efficacy_type": 23,
+    "eff_value1": 50,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535710,
+    "name": "Regeneration",
+    "description": "Recovers HP",
+    "efficacy_type": 2,
+    "eff_value1": 100,
+    "eff_value2": 100,
+    "probability": 0,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 535720,
+    "name": "Damage Skill",
+    "description": "Deals 20% of enemy's max HP as damage \nto the enemy every turn \n(will not be KO'd due to receiving this damage)",
+    "efficacy_type": 28,
+    "eff_value1": 20,
+    "eff_value2": null,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535730,
+    "name": "Damage Negation",
+    "description": "Reduces damage below a certain amount to 0",
+    "efficacy_type": 20,
+    "eff_value1": 3,
+    "eff_value2": 20000000,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535740,
+    "name": "ATK Boost",
+    "description": "ATK +50% within the turn \nafter performing a Super Attack",
+    "efficacy_type": 23,
+    "eff_value1": 50,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": "{\"source\":\"2125\",\"compiled\":2125}",
+    "causality_rows": [
+      {
+        "id": 2125,
+        "cau_val1": 0,
+        "cau_val2": 0,
+        "cau_val3": 0,
+        "causality_type": 40
+      }
+    ],
+    "exec_timing_type": 6
+  },
+  {
+    "id": 535750,
+    "name": "Damage Negation",
+    "description": "Reduces damage below a certain amount to 0",
+    "efficacy_type": 20,
+    "eff_value1": 3,
+    "eff_value2": 20000000,
+    "probability": 100,
+    "turn": 1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  },
+  {
+    "id": 535760,
+    "name": "ATK Boost",
+    "description": "ATK +10% with each attack performed",
+    "efficacy_type": 25,
+    "eff_value1": 10,
+    "eff_value2": 9999,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 6
+  },
+  {
+    "id": 600060,
+    "name": "Damage Reduction",
+    "description": "Reduces damage received",
+    "efficacy_type": 7,
+    "eff_value1": 60,
+    "eff_value2": null,
+    "probability": 0,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600070,
+    "name": "Damage Reduction",
+    "description": "Reduces damage received",
+    "efficacy_type": 7,
+    "eff_value1": 70,
+    "eff_value2": null,
+    "probability": 0,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600080,
+    "name": "Damage Reduction",
+    "description": "Reduces damage received",
+    "efficacy_type": 7,
+    "eff_value1": 80,
+    "eff_value2": null,
+    "probability": 0,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600103,
+    "name": "Disable ATK & DEF Reduction",
+    "description": "Disables ATK & DEF Reduction",
+    "efficacy_type": 13,
+    "eff_value1": 3,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600104,
+    "name": "Stun Immunity",
+    "description": "Grants immunity to being stunned",
+    "efficacy_type": 10,
+    "eff_value1": 0,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600105,
+    "name": "Disable Super Attack Sealing",
+    "description": "Nullifies Super Attack sealing effect",
+    "efficacy_type": 14,
+    "eff_value1": 0,
+    "eff_value2": 0,
+    "probability": 100,
+    "turn": -1,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 0
+  },
+  {
+    "id": 600106,
+    "name": "Guaranteed Hit",
+    "description": "Disables Evasion and attacks guaranteed to hit",
+    "efficacy_type": 9,
+    "eff_value1": null,
+    "eff_value2": null,
+    "probability": 100,
+    "turn": 0,
+    "causality_conditions": null,
+    "causality_rows": [],
+    "exec_timing_type": 1
+  }
+]
+const bosses = [
+  {"resourceId":1024061,"phase":1,"name":"Raditz","type":"PHY","side":"EXTREME","atk":500000,"attacks":[["Weekend",1250000]],"hp":100000000,"defense":1000000,"skillIds":[600060],"domainId":null,"specialOnly":false},
+  {"resourceId":1028131,"phase":2,"name":"Piccolo & Gohan (Kid)/Gohan (Kid)","type":"STR","side":"SUPER","atk":1000000,"attacks":[["Blazing Magekisen",2500000]],"hp":110000000,"defense":1000000,"skillIds":[600060],"domainId":null,"specialOnly":false},
+  {"resourceId":1024081,"phase":3,"name":"Nappa","type":"STR","side":"EXTREME","atk":1500000,"attacks":[["Blazing Storm",3750000]],"hp":130000000,"defense":1000000,"skillIds":[600060],"domainId":null,"specialOnly":false},
+  {"resourceId":1023621,"phase":4,"name":"Goku (Kaioken)","type":"STR","side":"SUPER","atk":1500000,"attacks":[["4x Kaioken Kamehameha",3750000]],"hp":200000000,"defense":1000000,"skillIds":[600060,600105,600104,600103,535600],"domainId":null,"specialOnly":false},
+  {"resourceId":1023521,"phase":5,"name":"Vegeta (Giant Ape)","type":"TEQ","side":"EXTREME","atk":2500000,"attacks":[["Final Bullet Attack",6250000]],"hp":200000000,"defense":1000000,"skillIds":[600060,600105,600104,600103,535610],"domainId":null,"specialOnly":false},
+  {"resourceId":1023001,"phase":6,"name":"Zarbon & Dodoria","type":"TEQ","side":"EXTREME","atk":3600000,"attacks":[["Violent Tease",9000000]],"hp":160000000,"defense":2000000,"skillIds":[600070],"domainId":null,"specialOnly":false},
+  {"resourceId":1022941,"phase":7,"name":"Krillin & Gohan (Kid)","type":"AGL","side":"SUPER","atk":3600000,"attacks":[["Kamehameha & Masenko",9000000]],"hp":170000000,"defense":2000000,"skillIds":[600070],"domainId":null,"specialOnly":false},
+  {"resourceId":1013051,"phase":8,"name":"Burter","type":"AGL","side":"EXTREME","atk":2300000,"attacks":[["Blue Impulse",5750000]],"hp":80000000,"defense":2000000,"skillIds":[600070,535620],"domainId":null,"specialOnly":false},
+  {"resourceId":1013071,"phase":8,"name":"Guldo","type":"TEQ","side":"EXTREME","atk":2300000,"attacks":[["Psycho Javelin",5750000]],"hp":80000000,"defense":2000000,"skillIds":[600070,535620],"domainId":null,"specialOnly":false},
+  {"resourceId":1023771,"phase":8,"name":"Captain Ginyu","type":"INT","side":"EXTREME","atk":2300000,"attacks":[["Milky Cannon",5750000]],"hp":80000000,"defense":2000000,"skillIds":[600070,535620],"domainId":null,"specialOnly":false},
+  {"resourceId":1013031,"phase":8,"name":"Jeice","type":"STR","side":"EXTREME","atk":2300000,"attacks":[["Crusher Ball",5750000]],"hp":80000000,"defense":2000000,"skillIds":[600070,535620],"domainId":null,"specialOnly":false},
+  {"resourceId":1013011,"phase":8,"name":"Recoome","type":"PHY","side":"EXTREME","atk":2300000,"attacks":[["Recoome Eraser Gun",5750000]],"hp":80000000,"defense":2000000,"skillIds":[600070,535620],"domainId":null,"specialOnly":false},
+  {"resourceId":1022751,"phase":9,"name":"Frieza (Full Power)","type":"AGL","side":"EXTREME","atk":4000000,"attacks":[["Full Power Death Ball",10000000]],"hp":250000000,"defense":2000000,"skillIds":[600070,600105,600104,600103,535630],"domainId":null,"specialOnly":false},
+  {"resourceId":1022631,"phase":10,"name":"Super Saiyan Goku","type":"INT","side":"SUPER","atk":4000000,"attacks":[["Super Kamehameha",10000000]],"hp":250000000,"defense":2000000,"skillIds":[600070,600105,600104,600103,535640],"domainId":null,"specialOnly":false},
+  {"resourceId":4023121,"phase":11,"name":"Super Saiyan Trunks (Teen)","type":"AGL","side":"SUPER","atk":4500000,"attacks":[["Shining Sword Attack",11250000]],"hp":300000000,"defense":2000000,"skillIds":[600070],"domainId":null,"specialOnly":false},
+  {"resourceId":1032071,"phase":12,"name":"Android #16","type":"AGL","side":"EXTREME","atk":3600000,"attacks":[["Rocket Punch",9000000]],"hp":150000000,"defense":2000000,"skillIds":[600070,535650],"domainId":null,"specialOnly":false},
+  {"resourceId":1010481,"phase":12,"name":"Android #17","type":"STR","side":"EXTREME","atk":3600000,"attacks":[["Sadistic Dance",9000000]],"hp":150000000,"defense":2000000,"skillIds":[600070,535650],"domainId":null,"specialOnly":false},
+  {"resourceId":1010491,"phase":12,"name":"Android #18","type":"INT","side":"EXTREME","atk":3600000,"attacks":[["Sadistic Dance",9000000]],"hp":150000000,"defense":2000000,"skillIds":[600070,535650],"domainId":null,"specialOnly":false},
+  {"resourceId":1017961,"phase":13,"name":"Super Saiyan Vegeta","type":"STR","side":"SUPER","atk":4800000,"attacks":[["Big Bang Attack",12000000]],"hp":500000000,"defense":2000000,"skillIds":[600070],"domainId":null,"specialOnly":false},
+  {"resourceId":4017911,"phase":14,"name":"Perfect Cell","type":"INT","side":"EXTREME","atk":3100000,"attacks":[["Perfect Death Beam",7750000]],"hp":900000000,"defense":2000000,"skillIds":[600070,600105,600104,600103,535660,600106],"domainId":null,"specialOnly":true},
+  {"resourceId":4017641,"phase":15,"name":"Super Saiyan 2 Gohan (Youth)","type":"AGL","side":"SUPER","atk":3500000,"attacks":[["Father-Son Kamehameha",8750000]],"hp":1000000000,"defense":2000000,"skillIds":[600070,600105,600104,600103,535760,600106],"domainId":null,"specialOnly":false},
+  {"resourceId":4018781,"phase":16,"name":"Majin Vegeta","type":"TEQ","side":"EXTREME","atk":10000000,"attacks":[["Final Flash",25000000]],"hp":1100000000,"defense":2000000,"skillIds":[600070,600105,600104,600103],"domainId":null,"specialOnly":false},
+  {"resourceId":1025821,"phase":17,"name":"Super Saiyan 3 Gotenks & Piccolo","type":"AGL","side":"SUPER","atk":3000000,"attacks":[["Charging Ultra Buu Buu Volleyball",7500000]],"hp":500000000,"defense":2000000,"skillIds":[600070,535670,535680],"domainId":null,"specialOnly":false},
+  {"resourceId":1028891,"phase":17,"name":"Ultimate Gohan","type":"AGL","side":"SUPER","atk":3400000,"attacks":[["Explosive Demon Flash",8500000]],"hp":1200000000,"defense":2000000,"skillIds":[600070,535690,535700],"domainId":null,"specialOnly":false},
+  {"resourceId":4030451,"phase":18,"name":"Super Vegito","type":"TEQ","side":"SUPER","atk":14000000,"attacks":[["Kamehameha",35000000]],"hp":1900000000,"defense":2000000,"skillIds":[600080,600105,600104,600103,600106],"domainId":null,"specialOnly":false},
+  {"resourceId":1034151,"phase":19,"name":"Buu (Kid)","type":"INT","side":"EXTREME","atk":17000000,"attacks":[["Vanishing Dive",42500000]],"hp":2000000000,"defense":20000000,"skillIds":[600080,600105,600104,600103,535710,535720,535730],"domainId":null,"specialOnly":false},
+  {"resourceId":1034201,"phase":20,"name":"Super Saiyan 3 Goku","type":"INT","side":"SUPER","atk":13000000,"attacks":[["Instant Transmission Meteor Crush",32500000],["Super Spirit Bomb",39000000]],"hp":2100000000,"defense":2000000,"skillIds":[600080,600105,600104,600103,535740,535750],"domainId":null,"specialOnly":false}
+]
+for(const boss of bosses) boss.skills=meteorSkills.filter(s=>boss.skillIds.includes(s.id))

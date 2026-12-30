@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111c30">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dokalculadora · Dokkan Battle</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:6vh 4%;max-width:1120px;background:radial-gradient(ellipse at top left,#192d46,transparent 65%),#080f1c;color:#f4f7ff;font:16px system-ui;min-height:100vh}
+header,section>div{display:flex;align-items:center;justify-content:space-between}
+h1{font:bold italic clamp(26px,5vw,46px) Arial;letter-spacing:-.05em;margin:6px 0 26px}
+small,button{color:#ffca49;font-weight:800;letter-spacing:2px}
+main,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+form,section{padding:clamp(16px,3vw,30px);border:1px solid #293953;background:#111c30;border-radius:20px;min-width:0}
+h2{font-size:20px;margin:0 0 18px}
+label,p{font-size:14px;color:#bdcbe1}
+input,select,button{font:inherit;cursor:pointer}
+input[type=number],select{display:block;width:100%;margin:7px 0 15px;padding:12px;background:#091324;border:1px solid #334661;border-radius:10px;color:white;font-size:16px}
+input[type=number]{cursor:text}
+input:invalid{border-color:salmon}
+input[type=checkbox]{accent-color:#ffc749;width:19px;height:19px;vertical-align:middle}
+.flags{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 20px}
+button{background:#ffca49;color:#131d2b;padding:14px;border:none;border-radius:10px;font-weight:800;letter-spacing:0;width:100%}
+header button{width:auto;color:#dbe6fa;background:#23334a;font-size:13px}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:clamp(12px,3.7vw,17px)}
+th,td{padding:19px 0;border-bottom:1px solid #283951}
+th:first-child{text-align:left}
+thead{font-size:12px;color:#98abc7;text-transform:uppercase;letter-spacing:1px}
+b{display:inline-block;text-align:center;width:4em;padding:5px;border-radius:6px;background:var(--c);color:#081222;font:bold italic 14px Arial}
+p{line-height:1.6}
+@media(max-width:820px){main{grid-template-columns:1fr}body{padding-top:26px}.pair{gap:10px}label{font-size:13px}}
+a,output{color:#ffca49}
+select{max-width:100%;text-overflow:ellipsis}
+.hit{gap:10px;padding:13px 0;border-bottom:1px solid #334661;font-size:14px}
+output{font-weight:800;font-size:clamp(16px,4vw,23px)}
+#dealt .hit,#hits .hit{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#dealt,#hits{display:block;margin-bottom:24px}
+#hits small{display:block;color:#abc1dd;letter-spacing:0;margin-top:4px}
+header{flex-wrap:wrap;gap:10px;margin-bottom:16px}
+header label{margin-left:auto}
+header select{margin:0;width:auto;padding:10px}
+</style>
+<link rel="stylesheet" href="planner.css">
+<header><div><small>DOKKAN BATTLE</small><h1>Dokalculadora</h1></div><label><span data-en="Language">Idioma</span><select id="language"><option value="es">Español</option><option value="en">English</option></select></label><button form="stats" type="reset"><span data-en="Reset">Restablecer</span></button></header>
+<nav class="pair" id="modes">
+<button type="button" id="compareMode" aria-pressed="true" data-en="Compare rotations">Comparar rotaciones</button>
+<button type="button" id="manualMode" aria-pressed="false" data-en="Manual calculator">Calculadora manual</button>
+</nav>
+<main class="comparing">
+<form id="stats">
+<details id="squad" open><summary data-en="Team and rotations">Equipo y rotaciones</summary><div id="builder"></div></details>
+<div id="battle" hidden></div>
+<div id="team"></div>
+<h2><span data-en="Choose your opponent">Elige tu rival</span></h2>
+<label><span data-en="Event type">Tipo de evento</span><select id="eventType">
+<option value="challenge" data-en="Challenges">Desafíos</option>
+<option value="all" data-en="All events">Todos los eventos</option>
+<option value="dokkan" data-en="Dokkan events">Eventos Dokkan</option>
+<option value="story" data-en="Story">Historia</option>
+<option value="quest" data-en="Quest">Aventura</option>
+<option value="z" data-en="Extreme Z-Area">Área Z extrema</option>
+<option value="strike" data-en="Strike">Asalto</option>
+<option value="training" data-en="Training and medals">Entrenamiento y medallas</option>
+<option value="special" data-en="Special">Especiales</option>
+<option value="other" data-en="Other">Otros</option>
+</select></label>
+<label><span data-en="Sort events by">Ordenar eventos por</span><select id="eventOrder"><option value="recent" data-en="Latest start first">Inicio más reciente</option><option value="name" data-en="Name (A–Z)">Nombre (A–Z)</option></select></label>
+<label><span data-en="Event">Evento</span><select name="eventId"></select></label>
+<img id="eventBanner" hidden alt="">
+<p id="status" role="status" hidden></p>
+<button type="button" id="retry" hidden><span data-en="Reload">Volver a cargar</span></button>
+<img id="bossArt" hidden alt="">
+<label id="enemy"><span data-en="Stage and boss">Fase y jefe</span><select name="boss"></select></label>
+<div id="manualTools">
+<label id="boost"><span data-en="Boss ATK change (%)">Cambio de ATK del jefe (%)</span><input type="number" name="boost" value="0" min="-100" step="any"></label>
+<p id="boostHint" data-en="Changes normal and super attacks in manual mode only. Leave at 0 to use the boss’s base ATK.">Modifica los normales y los súper solo en modo manual. Deja 0 para usar el ATK base del jefe.</p>
+<div id="manual" hidden>
+<div class="pair">
+<label><span data-en="Attack">Ataque</span><input name="atk" type="number" min="0" max="99999999999" required value="1000000"></label>
+</div>
+<div class="pair">
+<label><span data-en="Attacker type">Tipo atacante</span><select name="type"><option>AGL</option><option>TEQ</option><option>INT</option><option>STR</option><option>PHY</option></select></label>
+<label><span data-en="Attacker class">Clase atacante</span><select name="side"><option>SUPER</option><option>EXTREME</option></select></label>
+</div>
+</div>
+<h2><span data-en="Your character">Tu personaje</span></h2>
+<div id="cards"></div>
+<div class="pair">
+<label><span data-en="Type">Tipo</span><select name="player"><option>AGL</option><option>TEQ</option><option>INT</option><option>STR</option><option>PHY</option></select></label>
+<label><span data-en="Class">Clase</span><select name="group"><option>SUPER</option><option>EXTREME</option></select></label>
+<label><span data-en="DEF when hit">DEF al recibir el golpe</span><input name="def" type="number" min="0" required value="300000"></label>
+<label><span data-en="Damage reduction (%)">Reducción de daño (%)</span><input type="number" name="dr" min="0" max="100" step="any" value="0"></label>
+</div>
+<div class="pair">
+<label><span data-en="Opponent type ATK (%)">ATK por tipo del rival (%)</span><input type="number" name="off" min="0" step="any" value="0"></label>
+<label><span data-en="Type DEF (%)">DEF por tipo (%)</span><input type="number" name="res" min="0" step="any" value="0"></label>
+</div>
+<div class="flags">
+<label><input type="checkbox" name="guard"> <span data-en="Passive guard">Guardia pasiva</span></label>
+<label><input type="checkbox" name="crit"> <span data-en="Critical hit">Crítico</span></label>
+<label><input type="checkbox" name="dokkan"> <span data-en="Dokkan Mode">Modo Dokkan</span></label>
+</div>
+<button><span data-en="Show damage ↓">Ver daño ↓</span></button>
+<div id="library"></div>
+</div>
+</form>
+<aside id="quick" hidden></aside>
+<section id="results">
+<h2><span data-en="Damage taken per hit">Daño recibido por golpe</span></h2>
+<p id="rival"></p>
+<div id="summary" aria-live="polite"></div>
+<div id="dealt" aria-live="polite"></div>
+<div id="hits" aria-live="polite"></div>
+<p id="source"><span data-en="Base stats from">Valores base de</span> <a href="https://www.dokkandb.com/events/challenge/1778/17780015" target="_blank" rel="noopener">DokkanDB · GLB</a><span data-en=". Adjust ATK and DEF manually for turn and skill effects.">. Ajusta manualmente los cambios de ATK y DEF por turnos o habilidades.</span></p>
+<h2><span data-en="Normal attack comparison">Comparativa de ataque normal</span></h2>
+<table><thead><tr><th><span data-en="Type">Tipo</span></th><th>Super</th><th>Extreme</th></tr></thead>
+<tbody aria-live="polite"></tbody></table>
+<p id="note"></p>
+</section>
+</main>
+<script src="damage.js"></script>
+<script src="datos/combates.js"></script>
+<script src="datos/personajes.js"></script>
+<script src="events.js"></script>
+<script src="languages.js"></script>
+<script src="dokkan.js"></script>
+<script src="offense.js"></script>
+<script src="planner.js"></script>
+<script src="simulation.js"></script>
+<script src="team.js"></script>
+<script>
+const form = document.querySelector('form')
+const fields = form.elements
+const catalog = [{id:1778,name:'Meteor Survival',path:'1778/17780015'}, ...extraEvents]
+const eventOrder = document.querySelector('#eventOrder')
+const eventType = document.querySelector('#eventType')
+function typeOfEvent(event){ return event.type || 'challenge' }
+function listEvents(){
+  const selected = fields.eventId.value || '0'
+  const today = new Date().toISOString().slice(0,10)
+  const byDate = eventOrder.value==='recent'
+  const groups = [t('Por fecha de inicio','By start date'),t('Próximos','Upcoming'),t('Sin fecha','Undated')]
+  // Saved turns use the original catalog index, independently of display order.
+  const options = catalog.map(({id,name},index)=>{
+    const date=eventStarts[id]
+    return {index,name:localName(name),date,group:!date?2:date>today?1:0}
+  })
+  const visible=options.filter(({index})=>eventType.value==='all'||typeOfEvent(catalog[index])===eventType.value)
+  visible.sort((a,b)=>{
+    const byName=()=>a.name.localeCompare(b.name,language.value)
+    if(!byDate) return byName()
+    if(a.group!==b.group) return a.group-b.group
+    if(a.date===b.date) return byName()
+    return a.group===1?a.date.localeCompare(b.date):b.date.localeCompare(a.date)
+  })
+  const select=fields.eventId
+  select.replaceChildren()
+  if(!comparing()) select.add(new Option(t('Ataque manual','Manual attack'),'manual'))
+  let parent=select
+  for(const {index,name,date,group} of visible){
+    if(byDate && parent.label!==groups[group]){
+      parent=document.createElement('optgroup')
+      parent.label=groups[group]
+      select.append(parent)
+    }
+    const prefix=date?new Date(date).toLocaleDateString(language.value,{timeZone:'UTC'})+' · ':''
+    parent.append(new Option(prefix+name,index,index===0))
+  }
+  select.value=(selected==='manual'&&!comparing())||visible.some(o=>String(o.index)===selected)?selected:visible[0].index
+}
+function comparing(){return $('main').classList.contains('comparing')}
+function setCalculatorMode(quick){
+  $('main').classList.toggle('comparing',quick)
+  $('#compareMode').setAttribute('aria-pressed',String(quick))
+  $('#manualMode').setAttribute('aria-pressed',String(!quick))
+  $('#quick').hidden=true
+  const previous=fields.eventId.value
+  listEvents()
+  drawTeam()
+  if(previous!==fields.eventId.value) changeEvent()
+  else render()
+}
+$('#compareMode').onclick=()=>{if(!comparing()&&!teamRun) setCalculatorMode(true)}
+$('#manualMode').onclick=()=>{if(comparing()) setCalculatorMode(false)}
+listEvents()
+let pending
+setupPlanner()
+let statusLabel = ()=>''
+function showStatus(label){
+  statusLabel = label
+  document.querySelector('#status').textContent = label()
+}
+language.onchange = ()=>{
+  applyLanguage()
+  translatePlanner()
+  drawTeam()
+  try { localStorage.setItem('language', language.value) } catch {}
+  listEvents()
+  showStatus(statusLabel)
+  if(document.querySelector('#results').hidden) return
+  const event = catalog[fields.eventId.value]
+  if(event) populateBosses(event,fields.boss.value)
+  render()
+}
+function populateBosses(event,value){
+  fields.boss.replaceChildren()
+  let group = fields.boss
+  for(const [i,b] of event.enemies.entries()){
+    if(localName(b.stage) && group.label!==localName(b.stage)){
+      group=document.createElement('optgroup')
+      group.label=localName(b.stage)
+      fields.boss.append(group)
+    }
+    group.append(new Option(t('F','P')+b.phase+' · '+localName(b.name)+' · '+b.side+' '+b.type,i))
+  }
+  fields.boss.value=value
+}
+async function changeEvent(saved){
+  pending?.abort()
+  pending = new AbortController()
+  const {signal} = pending
+  const status = document.querySelector('#status')
+  const retry = document.querySelector('#retry')
+  status.hidden = retry.hidden = true
+  const event = catalog[fields.eventId.value]
+  const banner=eventBanners[event?.id]
+  showArtwork(document.querySelector('#eventBanner'),banner||'',localName(event?.name))
+  showArtwork(document.querySelector('#bossArt'),'','')
+  fields.boss.replaceChildren()
+  fields.boss.disabled = true
+  document.querySelector('#quick').hidden=true
+  document.querySelector('#enemy').hidden = !event
+  document.querySelector('#results').hidden = true
+  form.querySelector('button:not([type])').disabled = true
+  if(event){
+    if(!event.enemies || event.missing){
+      status.hidden = false
+      showStatus(()=>t('Cargando jefes…','Loading bosses…'))
+      try{
+        const result = await loadEnemies(event,signal)
+        if(signal.aborted) return
+        Object.assign(event,result)
+        status.hidden = retry.hidden = !event.missing
+        showStatus(()=>t('Faltan datos de algunas etapas o enemigos.','Some stages or enemies are missing data.'))
+      }catch{
+        if(signal.aborted) return
+        showStatus(()=>t('No se han podido obtener estadísticas. Prueba otro evento o usa Ataque manual.','Unable to load stats. Try another event or use Manual attack.'))
+        retry.hidden = false
+        return
+      }
+    }
+    populateBosses(event,event.enemies[saved?.boss] ? saved.boss : 0)
+    fields.boss.disabled = false
+  }
+  document.querySelector('#results').hidden = false
+  form.querySelector('button:not([type])').disabled = false
+  switchMode(saved?.boost)
+}
+document.querySelector('#retry').onclick = changeEvent
+const fmt = n=>Math.round(n).toLocaleString(t('es-ES','en-US'))
+function switchMode(boost){
+  const manual = fields.eventId.value==='manual'
+  const partial=!manual&&!Number.isFinite(catalog[fields.eventId.value]?.enemies?.[fields.boss.value]?.atk)
+  document.querySelector('#manual').hidden = !manual&&!partial
+  for(const key of ['type','side']) fields[key].parentElement.hidden=partial
+  document.querySelector('#boost').hidden = manual
+  $('#boostHint').hidden=manual
+  document.querySelector('#source').hidden = manual
+  fields.boost.disabled = manual
+  fields.atk.disabled = !manual&&!partial
+  fields.special.disabled = !manual&&!partial
+  fields.boost.value = boost || 0
+  render()
+}
+const colors = ['#68caff','#64e59a','#ce97ff','#ff8088','#ffc55e']
+function render(){
+  const data = Object.fromEntries(new FormData(form))
+  const event = catalog[data.eventId]
+  const boss = event?.enemies?.[data.boss]
+  showArtwork(document.querySelector('#bossArt'),cardArtwork(boss?.resourceId),localName(boss?.name))
+  if(boss){
+    const path=boss.path || event.path
+    document.querySelector('#source a').href = typeOfEvent(event)==='challenge'
+      ? 'https://www.dokkandb.com/events/challenge/'+path
+      : 'https://api.dokkandb.com/api/event-stats?code='+event.id+'&code2='+path.split('/')[1]
+  }
+  if(comparing()){
+    Object.assign(data,{boost:0,growth:0,cancel:false,type:boss?.type,side:boss?.side,atk:boss?.atk})
+    if(boss&&!boss.skills) resolveProfile(boss)
+    data.blockAtkDown=bossEffects(boss,quickSettings.turn).atkLock
+    $('#itemDefBox').hidden=data.item!=='custom'
+    $('#itemNote').hidden=!(data.item==='shamo'&&data.blockAtkDown)
+    $('#itemNote').textContent=t('El jefe bloquea la bajada de ATK.','Boss blocks ATK reduction.')
+    drawQuick(data,boss,turnMoves(data,Number.isFinite(boss?.atk)?boss:null))
+    return
+  }
+  const factor = 1 + Number(data.boost || 0)/100
+  if(boss) Object.assign(data,{type:boss.type,side:boss.side,atk:Number.isFinite(boss.atk)?boss.atk*factor:+data.atk})
+  const valid = form.checkValidity()
+  renderOffense(data,boss,valid)
+  const moves = turnMoves(data,Number.isFinite(boss?.atk)?boss:null)
+  applyTurn(data,moves,valid)
+  document.querySelector('#rival').textContent = (boss?.stage ? localName(boss.stage)+' · ' : '')+(localName(boss?.name) || 'Manual')+' · '+data.side+' '+data.type+' → '+data.group+' '+data.player
+  const hits = [[t('Ataque normal','Normal attack'),data.atk]]
+  for(const [name,atk] of moves) hits.push([t('Superataque · ','Super attack · ')+name,atk])
+  document.querySelector('#hits').innerHTML = hits.map(([name,atk])=>{
+    const n = damage({...data,atk},data.player,data.group)
+    const label = document.createElement('span')
+    label.textContent = name
+    return '<div class="hit"><span>'+label.innerHTML+'<small>ATK '+(valid?fmt(atk):'—')+'</small></span><output>'+(!valid?'—':n<=150?'9–132':fmt(n))+'</output></div>'
+  }).join('')
+  document.querySelector('tbody').innerHTML = types.map((type,i)=>{
+    const cells = ['SUPER','EXTREME'].map(side=>{
+      const n = damage(data,type,side)
+      return '<td>'+(!valid ? '—' : n<=150 ? '9–132' : n.toLocaleString(t('es-ES','en-US')))+'</td>'
+    })
+    return '<tr><th scope="row"><b style="--c:'+colors[i]+'">'+type+'</b></th>'+cells.join('')+'</tr>'
+  }).join('')
+  document.querySelector('#note').textContent = valid ?
+    t('Los resultados se actualizan al editar. El intervalo 9–132 indica daño mínimo.','Results update as you edit. The range 9–132 indicates minimum damage.')+
+    (data.crit || data.dokkan ? t(' Este ataque ignora la defensa.',' This attack ignores DEF.') : '') :
+    t('Revisa los campos marcados en rojo.','Check the fields marked in red.')
+}
+form.oninput = e=>{
+  if(e.target.closest('#squad')) return
+  if([eventType,fields.eventId,fields.boss].includes(e.target)){
+    for(const key of ['hpLeft','phaseTurn','fieldAtk','fieldDef','fieldDamage','drDelta']){
+      fields[key].value=fields[key].defaultValue
+    }
+    fields.overrideBoss.checked=false
+    fields.fieldActive.checked=false
+  }
+  if(e.target===eventType){
+    const previous=fields.eventId.value
+    listEvents()
+    if(previous!==fields.eventId.value) changeEvent()
+    else render()
+    return
+  }
+  if(e.target===eventOrder) return listEvents()
+  if(plannerInput(e.target)) return
+  if(e.target===fields.eventId) changeEvent()
+  else if(e.target===fields.boss) switchMode()
+  else render()
+}
+form.onreset = ()=>requestAnimationFrame(()=>{
+  Object.assign(quickSettings,{turn:1,hpPercent:100,enemyPercent:100,orbs:0})
+  listEvents()
+  fields.eventId.value='0'
+  resetPlanner()
+  changeEvent()
+})
+form.onsubmit = event=>{
+  event.preventDefault()
+  if(comparing()) return
+  recordTurn()
+  document.querySelector('section').scrollIntoView({behavior:'smooth'})
+}
+setupTeam()
+startPlanner()
+</script>
+</html>

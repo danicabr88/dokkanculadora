@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dokalculadora · Auditoría por carta</title>
+<style>
+*{box-sizing:border-box}
+body{background:#091324;color:#eff5ff;font:16px/1.5 system-ui;margin:auto;max-width:980px;padding:24px}
+h1{font-size:clamp(24px,5vw,36px);margin:8px 0}
+p,small{color:#bfd0e6}
+a,strong{color:#ffcb54}
+form{display:flex;flex-wrap:wrap;gap:12px}
+label{flex:1 1 155px;font-size:14px}
+label:first-child{flex-grow:2}
+input,select,button{display:block;width:100%;margin-top:5px;border:1px solid #415572;border-radius:8px;color:white;background:#12243c;padding:10px;font:inherit}
+summary,button{cursor:pointer}
+details{background:#112039;border:1px solid #304463;border-radius:12px;padding:14px;margin:12px 0;overflow-wrap:anywhere}
+summary small,summary div{display:block;margin-top:4px}
+summary div{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+.s0{color:#7fe4c2}.s1{color:#ffd075}.s2{color:#ffa69e}
+article{border-top:1px solid #304463;padding:10px 0}
+article small{display:block}
+pre{white-space:pre-wrap;font:14px/1.55 system-ui;color:#d4deed}
+</style>
+<main>
+<a href="index.html">Dokalculadora</a> · <small>Copia VERSION_ID</small>
+<h1>Auditoría por carta</h1>
+<p>Busca el ID de la carta que estás probando. Abre su ficha para ver qué filas de la pasiva y del súper reconoce la comparación de rotaciones. Una habilidad puede ocupar varias filas.</p>
+<form onsubmit="return false">
+<label>Nombre, título o ID<input type="search" id="query" placeholder="Goku o 1007391"></label>
+<label>Versión<select id="version"><option value="">Todas</option><option>Base</option><option>EZA</option></select></label>
+<label>Estado<select id="status"><option value="">Todos</option><option value="0">Interpretada</option><option value="1">Parcial</option><option value="2">Omitida</option></select></label>
+<label>Motivo<select id="reason"><option value="">Todos</option></select></label>
+</form>
+<p id="count" role="status"></p>
+<small>Interpretada indica que hay una fórmula en el código. Parcial indica que faltan condiciones, duración o probabilidades. Omitida indica que la fila no se aplica. La auditoría no verifica el resultado en el juego. Los recuentos de cada ficha incluyen todas sus filas.</small>
+<div id="list"></div>
+<button type="button" id="more">Mostrar más</button>
+</main>
+<script type="application/json" id="data">AUDIT_DATA</script>
+<script>
+const $=id=>document.getElementById(id)
+const rows=JSON.parse($('data').textContent)
+const labels=['Interpretada','Parcial','Omitida']
+const reason=r=>r[4].split(' · ')[0]
+for(const name of [...new Set(rows.flatMap(v=>v.rows.map(reason)))].sort()){
+  $('reason').add(new Option(name,name))
+}
+function add(parent,tag,text,cls=''){
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  parent.append(node)
+  return node
+}
+function match(r){
+  return (!$('status').value||r[3]===+$('status').value)&&(!$('reason').value||reason(r)===$('reason').value)
+}
+let found,shown
+function render(){
+  const q=$('query').value.trim().toLowerCase()
+  found=rows.filter(v=>(!$('version').value||v.mode===$('version').value)&&
+    (v.id.includes(q)||(v.name+' '+v.title).toLowerCase().includes(q))&&
+    ((!$('status').value&&!$('reason').value)||v.rows.some(match)))
+  shown=0
+  $('list').replaceChildren()
+  $('count').textContent=new Set(found.map(v=>v.id)).size+' cartas · '+found.length+' versiones'
+  moreRows()
+}
+function moreRows(){
+  for(const v of found.slice(shown,shown+30)){
+    const card=add($('list'),'details','')
+    const head=add(card,'summary','')
+    add(head,'strong',v.name+' · '+v.mode+' · #'+v.id)
+    add(head,'small',v.title)
+    const totals=add(head,'div','')
+    labels.forEach((name,i)=>{
+      const count=v.rows.filter(r=>r[3]===i).length
+      const suffix=count===1?'':i===1?'es':'s'
+      add(totals,'span',count+' '+name.toLowerCase()+suffix,'s'+i)
+    })
+    card.addEventListener('toggle',()=>{
+      if(!card.open||card.children.length>1)return
+      if(!v.rows.length)add(card,'p','Sin filas de efecto en esta versión.')
+      for(const [group,pos,name,s,why,code,target,time,prob,values] of v.rows.filter(match)){
+        const block=add(card,'article','')
+        add(block,'b',group+' '+pos+' · '+name+' · '+labels[s],'s'+s)
+        add(block,'div',why)
+        add(block,'small','Código '+code+' · Objetivo '+target+' · Momento '+(time??'—')+' · Prob. de origen '+(prob??'—')+'% · Valores originales '+values.map(x=>x??'—').join(' / '))
+      }
+      add(card,'h3','Descripción original')
+      add(card,'pre',[v.text,...v.supers].filter(Boolean).join('\n\n').replace(/\{passiveImg:[^}]*\}/g,''))
+    })
+    shown++
+  }
+  $('more').hidden=shown>=found.length
+}
+document.querySelector('form').oninput=render
+$('more').onclick=moreRows
+render()
+</script>
+</html>

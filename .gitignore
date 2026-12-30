@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.tmp
+/.github/modernize/.runtime/
+/_site/
+/referencia-prevalidacion.zip
+/dokal-turno-*.json
+/datos/pendientes.json
+/.env
+/.env.*

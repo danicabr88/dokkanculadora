@@ -1,0 +1,91 @@
+[hidden]{display:none!important}
+main{align-items:start}
+#modes{margin:0 auto 18px;max-width:620px}
+#modes [aria-pressed=false]{background:#223652;color:#dbe6fa}
+.comparing :is(#manualTools,#results,#startTeam,#team>.pair>label:first-child){display:none}
+.comparing #team>.pair{display:block}
+.comparing:has(#quick[hidden]){grid-template-columns:minmax(0,660px);justify-content:center}
+#quick{padding:clamp(16px,3vw,30px);border:1px solid #293953;background:#111c30;border-radius:20px;min-width:0}
+#boostHint{margin:-6px 0 20px;font-size:13px}
+section{position:sticky;top:10px}
+@media(max-width:820px){section{position:static}}
+details,.slot,.turn{border:1px solid #334661;border-radius:12px;padding:12px;margin:12px 0}
+summary{cursor:pointer;color:#ffca49;font-weight:700;font-size:14px}
+details[open]>summary{margin-bottom:14px}
+input[type=text],input[type=search]{display:block;width:100%;margin:7px 0 15px;padding:12px;background:#091324;border:1px solid #334661;border-radius:10px;color:white;font-size:16px;cursor:text}
+#library,.slot .pair,.flags+h2{margin-top:12px}
+#library button,details button{color:#e2edff;background:#223652;font-size:14px;padding:11px}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled,summary:hover{filter:brightness(1.2)}
+#summary{display:block}
+.turn{background:#091324;padding:16px}
+.turn h2{font-size:30px;margin:6px 0}
+.turn .pair{font-size:13px;color:#bdcbe1}
+.turn strong{display:block;font-size:18px;color:white}
+.turn p:last-child{margin-bottom:0}
+.meter{--tone:#58e9aa;color:var(--tone);margin:14px 0}
+.meter strong{color:inherit}
+.amber{--tone:#ffca49}
+.red{--tone:#ff818a}
+.meter div{height:10px;border-radius:6px;background:#35445d;overflow:hidden;margin-top:8px}
+.meter i{display:block;background:var(--tone);height:100%}
+#profile img{width:88px;height:88px;object-fit:contain;float:left;margin-right:10px}
+#profile details{clear:both}
+#profile input{display:block;width:100%;margin:8px 0}
+#profile a{color:#8ed8ff}
+#profile button{margin-bottom:10px}
+#profile p{white-space:pre-line}
+#matches{max-height:300px;overflow:auto}
+#matches button,#favorites div,#history div{margin-bottom:6px;text-align:left}
+#favorites div,#history div{display:grid;grid-template-columns:1fr 40px;gap:4px}
+p,button,strong,output,span{overflow-wrap:anywhere}
+label,.pair>*{min-width:0}
+#install{margin-top:6px}
+@media(max-width:480px){details .pair{grid-template-columns:1fr;gap:4px}header label{margin-left:0}}
+
+#eventBanner{display:block;width:100%;max-height:120px;object-fit:contain;margin:0 auto 15px;border-radius:10px}
+#bossArt{float:left;width:68px;height:68px;object-fit:contain;margin:0 10px 12px 0}
+#bossArt:not([hidden])+#enemy{display:block;overflow:hidden}
+#matches button{display:flex;align-items:center;gap:10px}
+#matches img{width:50px;height:50px;flex:none;object-fit:contain}
+#squad,#battle{background:#0b172a;border:1px solid #416284;border-radius:14px;padding:14px;margin:0 0 16px}
+.squadTotal{font-size:20px;color:#65edbc}
+.squadRow p,#battle p{font-size:13px;margin:8px 0}
+.squadRow .choose,.teamMatches button{display:flex;align-items:center;text-align:left;gap:10px;margin-bottom:6px}
+.squadRow img,.lineup img{width:48px;height:48px;object-fit:contain}
+.teamMatches{max-height:300px;overflow:auto}
+.squadRow .green{color:#65edbc}
+.squadRow .muted{color:#c4cfe4}
+.lineup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.lineup button{font-size:12px;background:#223652;color:white;padding:6px}
+.lineup img{display:block;margin:auto}
+#builder #startTeam{background:#ffca49;color:#091324;margin:10px 0}
+#quick select{margin:3px 0;width:100%}
+#quick p{font-size:13px;margin:6px 0;white-space:pre-line}
+#quick h3{margin:20px 0 6px;color:#ffca49}
+#quick .green{color:#65edbc}
+#quick .red{color:#ff8585}
+#quick .slot{margin:6px 0;padding:10px}
+.opponent{border-bottom:1px solid #334661;padding-bottom:14px;margin-bottom:20px;overflow-wrap:anywhere}
+.opponentTitle{display:flex;align-items:center;gap:12px}
+.opponentTitle img{width:64px;height:64px;object-fit:contain}
+.opponentTitle h2{margin:0}
+.opponent h4{margin:14px 0 6px;color:#ffca49}
+.opponent ul{padding-left:18px;margin:6px 0;font-size:14px;line-height:1.55}
+.opponentAttacks{background:#091324;border-radius:12px;padding:6px 12px;margin-top:12px}
+.opponentAttacks div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;font-size:14px}
+.opponentAttacks div+div{border-top:1px solid #293953}
+.opponentAttacks strong{color:#ffca49;font-variant-numeric:tabular-nums}
+.rotationGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}
+.rotationTile{display:flex;flex-direction:column;text-align:center;gap:4px;padding:4px 3px 10px;background:#091324;border-radius:12px;font-size:clamp(11px,2.9vw,14px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rotationTile button{display:flex;align-items:center;flex-direction:column;justify-content:flex-start;background:#223652;color:white;font-size:12px;padding:5px;flex:1}
+.rotationTile button[aria-pressed=true]{outline:2px solid #ffca49}
+.rotationTile img{width:64px;max-width:100%;height:64px;object-fit:contain}
+.rotationTile small{color:#bbd1ea;font-weight:500;letter-spacing:0;font-size:inherit}
+.rotationTile strong{color:#ffca49}
+#quick .outcome details{margin:6px 0 0;padding:7px;border:0;background:#091324}
+#quick .outcome summary{font-size:13px;color:#95caff}
+#quick .amber{color:#ffca49}
+#quick details select{min-width:0}
+#quick details label{min-width:0}
+.teamMatches button img{width:58px;height:58px}
