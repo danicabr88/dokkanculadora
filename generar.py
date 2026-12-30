@@ -214,6 +214,11 @@ def generate():
             'eza_leader_skill passive_skill_description eza_passive_skill_description '
             'active_skill_effect special_descriptions special_descriptions_eza'), stats=stats[0],
             partial=partial, combat=combat(card[0], ''), awakened=combat(card[0], '_eza'),
+            **(dict(intermediate=combat(dict(card[0], passive_skills_rows_eza=card[0]['passive_skills_rows_eza_pre']), '_eza'),
+                    intermediatePassive=card[0].get('eza_passive_skill_description_pre'),
+                    intermediateLeader=card[0].get('eza_leader_skill_pre'))
+               if (card[0].get('rarity'), card[0].get('step')) in ((4, 8), (5, 4))
+               and card[0].get('passive_skills_rows_eza_pre') else {}),
             kiMax=card[0].get('eball_mod_max'),
             links=[[card[0][f'link_skill_name_{n}'], card[0].get(f'link_skill_description_10_{n}') or '']
                    for n in range(1,8) if card[0].get(f'link_skill_name_{n}')])

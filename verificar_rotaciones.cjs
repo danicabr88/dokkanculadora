@@ -69,10 +69,20 @@ assert.equal(auraBonuses([working],ctx,{element:11,category_ids:[12345]}).source
 assert.equal(auraBonuses([working],ctx,{element:21,category_ids:[12345]}).sources.length,0)
 assert.equal(auraBonuses([working],ctx,{element:11,category_ids:[]}).sources.length,0)
 p.combat=old
+const angels=localProfiles[1012931]
+assert.ok(angels.intermediate)
+assert.ok(!localProfiles[1021971].intermediate)
+for(const [seza,pct] of [[false,180],[true,300]]){
+  const mode=passiveMode({id:1012931,eza:true,seza})
+  assert.ok(mode.effects.some(([k,t,x,y])=>k===3&&t===1&&x===pct&&y===pct))
+}
+const bardock={id:1034901,potential:79,eza:false}
+const b=quickMember(bardock,[bardock,line[1],line[2]],0,{...ctx,turn:1,age:1})
+assert.ok(b.defense({received:0,evaded:0,attacks:0},true)>b.def)
 let versions=0
 for(const profile of team){
-  for(const eza of profile.stats.def_max_eza?[false,true]:[false]){
-    const slot={id:profile.card.id,potential:55,eza}
+  for(const stage of profile.intermediate?[0,1,2]:hasEza(profile)?[0,1]:[0]){
+    const slot={id:profile.card.id,potential:55,eza:stage>0,seza:stage===2}
     const unit=quickMember(slot,[slot,piccolo,line[2]],0,{...ctx,turn:5})
     for(const n of [unit.atk,unit.def,unit.after(0),unit.after(unit.possible),unit.dr,unit.dodge,unit.afterDodge]){
       assert.ok(Number.isFinite(n)&&n>=0,slot.id+' '+n)
@@ -85,7 +95,7 @@ for(const profile of team){
     versions++
   }
 }
-assert.equal(versions,team.length+team.filter(v=>v.stats.def_max_eza).length)
+assert.equal(versions,team.length+team.filter(hasEza).length+team.filter(v=>v.intermediate).length)
 const raditz=localBosses['1778'].enemies[0]
 const [pattern]=enemyPatterns(raditz,1,100)
 assert.equal(pattern.normal,4)

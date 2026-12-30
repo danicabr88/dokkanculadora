@@ -5,7 +5,7 @@ const action = (id,es,en)=>'<button type="button" id="'+id+'">'+tr(es,en)+'</but
 const check = (name,es,en)=>'<label><input type="checkbox" name="'+name+'">'+tr(es,en)+'</label>'
 const pair = (...parts)=>'<div class="pair">'+parts.join('')+'</div>'
 const panel = (es,en,body)=>'<details><summary>'+tr(es,en)+'</summary>'+body+'</details>'
-const playerKeys = 'alias player group allyAtk def dr off res guard stack stacks dodge leader friend passive support potential eza cardId'.split(' ')
+const playerKeys = 'alias player group allyAtk def dr off res guard stack stacks dodge leader friend passive support potential eza seza cardId'.split(' ')
 let rotation = [null,null,null]
 let currentCard, cardRequest, installPrompt
 const cardCache = new Map()
@@ -40,7 +40,7 @@ function setupPlanner(){
       action('find','Buscar','Search')+'<p role="status" id="feedback"></p><div id="matches"></div>')+
     '<input type="hidden" name="cardId"><div id="profile"></div>'+
     panel('Potencial, líderes y DEF','Potential, leaders and DEF',
-      pair('<label>'+tr('Potencial oculto','Hidden potential')+'<select name="potential">'+[55,69,79,90,100].map(n=>'<option value="'+n+'">'+n+'%</option>').join('')+'</select></label>',check('eza','Usar EZA','Use EZA'))) 
+      pair('<label>'+tr('Potencial oculto','Hidden potential')+'<select name="potential">'+[55,69,79,90,100].map(n=>'<option value="'+n+'">'+n+'%</option>').join('')+'</select></label>',check('eza','Usar EZA','Use EZA')+'<label hidden><input type="checkbox" name="seza" disabled>Super EZA</label>'))
   $('#cards details:last-child').insertAdjacentHTML('beforeend',
     pair(num('leader','Líder DEF %','Leader DEF %',0,1000),num('friend','Amigo DEF %','Friend DEF %',0,1000))+
     pair(num('passive','Pasiva DEF %','Passive DEF %',0,9999),num('support','Apoyo DEF %','Support DEF %',0,9999))+
@@ -109,7 +109,9 @@ function translatePlanner(){
 function plannerInput(el){
   if(el.id==='search') return true
   if(el===fields.namedItem('item') && el.value!=='custom' && !fields.itemDef.validity.valid) fields.itemDef.value='0'
-  if(['potential','eza'].includes(el.name) && currentCard) useStats()
+  if(el.name==='seza'&&el.checked) fields.eza.checked=true
+  if(el.name==='eza'&&!el.checked) fields.seza.checked=false
+  if(['potential','eza','seza'].includes(el.name) && currentCard) useStats()
   return $('#results').hidden
 }
 
@@ -273,6 +275,7 @@ async function loadCard(id,apply){
       fields.player.value=types[card.element%10]
       fields.group.value=card.element>=20?'EXTREME':'SUPER'
       fields.eza.checked=false
+      fields.seza.checked=false
       $('#cards details').open=false
       useStats()
       if(!$('#results').hidden) render()
@@ -283,7 +286,7 @@ async function loadCard(id,apply){
 }
 function statValue(key){
   const stats=currentCard.stats
-  const mode=fields.eza.checked?'eza':'max'
+  const mode=fields.eza.checked&&stats.def_max_eza?'eza':'max'
   return stats[key+'_table_'+mode]?.[fields.potential.value]??stats[key+'_max'+(mode==='eza'?'_eza':'')]
 }
 function useStats(){
@@ -295,7 +298,9 @@ function showCard(){
   profile.replaceChildren()
   if(!currentCard) return
   const {card,stats}=currentCard
-  fields.eza.disabled=!stats.def_max_eza
+  fields.eza.disabled=!hasEza(currentCard)
+  fields.seza.disabled=!currentCard.intermediate
+  fields.seza.parentElement.hidden=fields.seza.disabled
   const image=document.createElement('a')
   image.href='https://dokkanapi.com/global/en/cards/'+card.id
   image.target='_blank'
@@ -308,7 +313,8 @@ function showCard(){
   title.textContent=t('Habilidades de la ficha','Card skills')
   const desc=document.createElement('p')
   const eza=fields.eza.checked
-  desc.textContent=[(eza&&card.eza_leader_skill)||card.leader_skill,(eza&&card.eza_passive_skill_description)||card.passive_skill_description,card.active_skill_effect,...((eza&&card.special_descriptions_eza)||card.special_descriptions||[])].filter(Boolean).join('\n\n').replaceAll('{passiveImg:up_g}','↑').replaceAll('{passiveImg:down_r}','↓')
+  const intermediate=eza&&!fields.seza.checked&&currentCard.intermediate
+  desc.textContent=[(intermediate&&currentCard.intermediateLeader)||(eza&&card.eza_leader_skill)||card.leader_skill,(intermediate&&currentCard.intermediatePassive)||(eza&&card.eza_passive_skill_description)||card.passive_skill_description,card.active_skill_effect,...((eza&&card.special_descriptions_eza)||card.special_descriptions||[])].filter(Boolean).join('\n\n').replaceAll('{passiveImg:up_g}','↑').replaceAll('{passiveImg:down_r}','↓')
   if(currentCard.partial){
     title.textContent=t('Descripciones no disponibles en la copia local','Descriptions unavailable locally')
   }
@@ -355,6 +361,7 @@ function restoreCard(){
   cardRequest?.abort()
   currentCard=null
   fields.eza.disabled=false
+  fields.seza.parentElement.hidden=fields.seza.disabled=true
   showCard()
   if(fields.cardId.value) loadCard(fields.cardId.value,false)
 }
@@ -430,6 +437,8 @@ function restore({values,rotation:slots}){
   for(const el of document.querySelectorAll('#attackPanel [name]')){
     if(values[el.name]===undefined) values[el.name]=el.type==='checkbox'?false:el.defaultValue
   }
+  values.seza??=false
+  for(const slot of slots) if(slot) slot.seza??=false
   values.allyAtk??='0'
   values.itemDef??='0'
   for(const slot of slots) if(slot) slot.allyAtk??='0'

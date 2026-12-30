@@ -3,7 +3,12 @@ const emptyTeam=()=>[0,2,1,3,4,5,6].map(pos=>({id:0,pos,potential:55,eza:false})
 let teamSlots=emptyTeam(), teamRun=null, choosing=0
 const statKeys=['HP','ATK','DEF']
 const normalized=s=>s.toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim()
+function hasEza(p){
+  return !!(p.stats.def_max_eza || p.card.eza_passive_skill_description || p.intermediate)
+}
 function leaderText(slot){
+  const p=localProfiles[slot.id]
+  if(slot.eza&&!slot.seza&&p?.intermediateLeader) return p.intermediateLeader
   const card=localProfiles[slot.id]?.card
   return (slot.eza&&card?.eza_leader_skill)||card?.leader_skill||''
 }
@@ -296,7 +301,7 @@ function drawTeam(){
         const options=localCards.filter(c=>{
           const profile=localProfiles[c.id]
           if(!profile||typeFilter.value&&types[c.element%10]!==typeFilter.value) return false
-          if(filter.value==='EZA'&&!profile.stats.def_max_eza) return false
+          if(filter.value==='EZA'&&!hasEza(profile)) return false
           if(filter.value==='LR'&&c.rarity!==5||filter.value==='UR'&&c.rarity!==4) return false
           return String(c.id)===term||normalized([c.name,localName(c.name),c.subname,...(profile.card.category_names||[])].join(' ')).includes(term)
         })
@@ -306,7 +311,7 @@ function drawTeam(){
             const entry=button(types[c.element%10]+' · '+c.name+' · '+c.subname+' #'+c.id,()=>{
               for(const key of ['supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
               s.id=c.id
-              s.eza=false
+              s.eza=false; s.seza=false
               finishSelection()
             })
             const src=cardArtwork(c.resource_id||c.id)
@@ -333,7 +338,7 @@ function drawTeam(){
       if(i===1&&teamSlots[0].id) row.append(button(t('Mismo líder','Same leader'),()=>{
         for(const key of ['supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
         s.id=teamSlots[0].id
-        s.eza=teamSlots[0].eza
+        s.eza=teamSlots[0].eza; s.seza=!!teamSlots[0].seza
         s.potential=teamSlots[0].potential
         finishSelection()
       }))
@@ -355,7 +360,10 @@ function drawTeam(){
       })
       dropdown([55,69,79,90,100].map(n=>[n,n+'%']),s.potential,t('Potencial','Potential'),n=>s.potential=n)
       row.append(controls)
-      if(localProfiles[s.id].stats.def_max_eza){
+      if(localProfiles[s.id].intermediate){
+        dropdown([[0,t('Sin EZA','Base')],[1,'EZA'],[2,'Super EZA']],s.eza?s.seza?2:1:0,
+          t('Despertar','Awakening'),n=>{s.eza=n>0;s.seza=n===2})
+      }else if(hasEza(localProfiles[s.id])){
         const eza=document.createElement('label')
         const check=document.createElement('input')
         check.type='checkbox'
@@ -398,7 +406,7 @@ function startTeam(members,hp){
   fields.life.max=hp
   teamRun={turn:1,max:hp,log:[],players:members.map(({card,base,final,bonuses},i)=>({
     alias:card.name,cardId:String(card.id),group:card.element>=20?'EXTREME':'SUPER',player:types[card.element%10],
-    potential:String(teamSlots[i].potential),eza:teamSlots[i].eza,def:String(base.DEF),allyAtk:String(final.ATK),
+    potential:String(teamSlots[i].potential),eza:teamSlots[i].eza,seza:!!teamSlots[i].seza,def:String(base.DEF),allyAtk:String(final.ATK),
     leader:String(bonuses[0].DEF),friend:String(bonuses[1].DEF),guard:false,
     dr:'0',off:'0',res:'0',passive:'0',support:'0',stack:'0',stacks:'0',dodge:'0'
   }))}
@@ -619,7 +627,7 @@ function enemyPatterns(boss,turn,hp){
 function quickMember(slot,line,i,data){
   const {card,final}=member(slot)
   const p=localProfiles[slot.id]
-  const mode=slot.eza?p.awakened:p.combat
+  const mode=passiveMode(slot)
   const moves=mode.moves.length?mode.moves:p.combat.moves
   const first=moves.at(-1), extra=moves[0]
   data=actorContext({...data,line},slot,i)
@@ -652,6 +660,7 @@ function quickMember(slot,line,i,data){
     for(const k of ['ATK','DEF','dr','dodge']) dest[k]+=source.stats[k]
   }
   const rolls=[],additional=[],growth=[],onHit=[],procs=[]
+  let receivingDef=0
   let guaranteed=0,possible=0,unknown=mode.skipped+aura.missing
   for(const [kind,time,x,y,z,chance,test,duration,once,calc] of mode.effects){
     if(once&&data.age>duration) continue
@@ -689,6 +698,10 @@ function quickMember(slot,line,i,data){
     const late=time===3||time===4||afterSuper
     if(chance!==100){
       procs.push({kind,x,y,chance,late,flat:calc===0&&kind<=3})
+      continue
+    }
+    if(time===6&&kind===2&&calc===2){
+      receivingDef+=x
       continue
     }
     const stats=late?attack:start
@@ -755,19 +768,19 @@ function quickMember(slot,line,i,data){
     bonus.dodge+=initial.dodge
     return {bonus,added,initial}
   }
-  function base(k,state){
+  function base(k,state,receiving=false){
     const {bonus,added,initial:proc}=changes(state)
-    const initial=Math.floor(final[k]*(100+start[k]+proc[k])/100)+flat[k]
+    const initial=Math.floor(final[k]*(100+start[k]+proc[k]+(receiving?receivingDef:0))/100)+flat[k]
     const phase=Math.floor(initial*(1+(bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
     return Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
   }
-  function defense(state){
+  function defense(state,receiving=false){
     const raises=stackDef+(state.attacked?(first?.defense||0)+state.extras*(extra?.defense||0):0)
-    return Math.floor(base('DEF',state)*(100+raises)/100)
+    return Math.floor(base('DEF',state,receiving)*(100+raises)/100)
   }
   const def=defense(before),after=n=>defense(afterState(n)),atk=base('ATK',before)
   const power=first?Math.floor(base('ATK',{...before,attacked:true})*(p.kiMax||100)/100*(first.power+first.atk+stackAtk)/100):null
-  const passive=(slot.eza&&card.eza_passive_skill_description)||card.passive_skill_description||''
+  const passive=(slot.eza&&!slot.seza&&p.intermediatePassive)||(slot.eza&&card.eza_passive_skill_description)||card.passive_skill_description||''
   function evasion(state){
     if(data.noDodge) return 0
     const chance=Math.max(0,Math.min(100,start.dodge+changes(state).bonus.dodge+(state.attacked?attack.dodge:0)))
@@ -784,7 +797,7 @@ function quickMember(slot,line,i,data){
   }
   return {card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
-    sources:aura.sources,defense,evasion,receive,combo,procs,
+    sources:aura.sources,firstHitDef:defense(before,true),defense,evasion,receive,combo,procs,
     guarded:state=>mitigation(state).guard||beats[types[card.element%10]]===data.type,afterMitigation:mitigation(afterState(0))}
 }
 
@@ -860,7 +873,7 @@ function verificationPanel(box,add,data,boss,rows,hp){
     input.min=1
     input.placeholder=t('DEF en el juego','In-game DEF')
     const output=add(row,'p',fmt(unit.def))
-    const id=[data.eventId,data.boss,data.turn,data.hpPercent,slot.id,slot.potential,slot.eza,r,i,unit.def,...teamSlots.map(s=>s.id+'-'+s.pos)].join('/')
+    const id=[data.eventId,data.boss,data.turn,data.hpPercent,slot.id,slot.potential,slot.eza,slot.seza,r,i,unit.def,...teamSlots.map(s=>s.id+'-'+s.pos)].join('/')
     input.value=observedDef.get(id)||''
     input.oninput=()=>{
       const actual=+input.value
@@ -1028,6 +1041,7 @@ function drawQuick(data,boss,moves){
       const detail=add(box,'details','')
       add(detail,'summary',(i+1)+' · '+u.card.name+' · '+u.active.length+t(' enlaces',' links')+' · DEF '+fmt(u.def)+' → '+fmt(u.after(0))+' → '+fmt(u.after(u.possible)))
       add(detail,'p',t('Antes → tras súper → con adicionales posibles','Before → after super → with possible extras'))
+      if(u.firstHitDef!==u.def) add(detail,'p',t('DEF al recibir el primer golpe antes de atacar','DEF on first hit before attacking')+' '+fmt(u.firstHitDef))
       add(detail,'strong','DEF '+[u.def,u.after(0),u.after(u.possible)].map(fmt).join(' → '))
       add(detail,'p','ATK '+fmt(u.atk)+' → '+(u.power==null?'—':fmt(u.power)))
       add(detail,'p',t('Esquiva ','Dodge ')+u.dodge+'% → '+u.afterDodge+'%')

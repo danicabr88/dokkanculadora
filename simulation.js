@@ -5,7 +5,8 @@ function randomStream(seed){
 
 function passiveMode(slot){
   const profile=localProfiles[slot.id]
-  return slot.eza?profile.awakened:profile.combat
+  if(!slot.eza) return profile.combat
+  return !slot.seza && profile.intermediate || profile.awakened
 }
 
 function sphereCount(mask,data){
@@ -103,7 +104,7 @@ function fight(line,windows,normal,special,hp,seed,policy='sample',trace=null){
     }
     for(const [i,kind,rate] of windows[window]){
       const u=line[i],state=states[i]
-      const def=u.defense(state)
+      const def=u.defense(state,true)
       const avoided=policy==='sample'&&random()*100<u.evasion(state)
       const damage=avoided?0:u.receive(Math.floor((kind===2?special:normal)*rate/100),state,def)
       if(avoided) state.evaded++
