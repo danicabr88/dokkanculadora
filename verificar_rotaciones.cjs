@@ -35,6 +35,12 @@ const mixed=evaluatePatterns(defenders,10,200,[
 assert.equal(mixed.probability,0.75)
 assert.equal(mixed.conditional,0)
 assert.equal(mixed.withSuper,128)
+const noSuper=withoutSupers([{normal:2,super:1,paths:[[1,2,1]],areas:[],samples:4}])
+assert.equal(noSuper[0].paths[0].join(),'1,0,1')
+assert.equal(evaluatePatterns(defenders,10,200,noSuper,0,100).alive,4)
+const ko=[]
+assert.equal(fight(defenders,schedule({},[1,1,1],0),100,200,50,1,'guaranteed',ko),100)
+assert.equal(ko.length,1)
 assert.equal(bossGrowth({skills:[{name:'ATK Boost',probability:100,efficacy_type:25,
   description:'ATK +20% with each turn passed',eff_value1:20,eff_value2:60}]},9),60)
 const piccolo={...line[0],id:1005581}
@@ -79,7 +85,13 @@ for(const [seza,pct] of [[false,180],[true,300]]){
 const bardock={id:1034901,potential:79,eza:false}
 const b=quickMember(bardock,[bardock,line[1],line[2]],0,{...ctx,turn:1,age:1})
 assert.ok(b.defense({received:0,evaded:0,attacks:0},true)>b.def)
+// Beerus normal against STR Bardock with guard and 50% damage reduction.
+const normalBeerus=def=>loss({type:'STR',side:'SUPER',player:'STR',group:'SUPER',guard:true,dr:50,def,off:0,res:0},5200000)
+assert.equal(normalBeerus(675397),717901)
+assert.equal(normalBeerus(555522*4.5),132)
 assert.ok(b.hitChangesDef)
+assert.ok(Math.abs(b.firstHitDef-b.def*4.5)<6)
+assert.ok(b.normalHit(5200000,true)<=b.normalHit(5200000,false))
 assert.equal(b.postHitDef,b.firstHitDef)
 assert.ok(b.afterHit(0)>b.after(0))
 assert.equal(b.afterHit(0),b.defense({received:1,attacks:1,attacked:true,extras:0,evaded:0}))

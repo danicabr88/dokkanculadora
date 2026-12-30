@@ -114,10 +114,18 @@ function fight(line,windows,normal,special,hp,seed,policy='sample',trace=null){
       }
       total+=damage
       if(trace) trace.push({i,kind,def,damage,hp:Math.max(0,hp-total)})
-      if(total>=hp&&policy==='sample') return total
+      if(total>=hp) return total
     }
   }
   return total
+}
+
+// Keep the original attack windows when omitting an enemy super.
+function withoutSupers(patterns){
+  return patterns.map(p=>{
+    const paths=p.paths||[Array(p.normal).fill(1).concat(Array(p.super).fill(2))]
+    return {...p,super:0,paths:paths.map(path=>path.map(kind=>kind===2?0:kind))}
+  })
 }
 
 function evaluatePatterns(line,normal,special,patterns,target,hp){
@@ -147,5 +155,5 @@ function evaluatePatterns(line,normal,special,patterns,target,hp){
   }
   const trace=[]
   fight(line,worst.windows,normal,special,hp,1,'guaranteed',trace)
-  return {...worst,trace,mean:Math.round(mean/n),probability:alive/n,withSuper,conditional:withSuper?saved/withSuper:null}
+  return {...worst,trace,alive,trials:n,mean:Math.round(mean/n),probability:alive/n,withSuper,conditional:withSuper?saved/withSuper:null}
 }

@@ -771,8 +771,9 @@ function quickMember(slot,line,i,data){
   }
   function base(k,state,receiving=false){
     const {bonus,added,initial:proc}=changes(state)
-    const initial=Math.floor(final[k]*(100+start[k]+proc[k]+(k==='DEF'?(receiving?receivingDef:state.received?lastingDef:0):0))/100)+flat[k]
-    const phase=Math.floor(initial*(1+(bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
+    const initial=Math.floor(final[k]*(100+start[k]+proc[k])/100)+flat[k]
+    const onImpact=k==='DEF'?(receiving?receivingDef:state.received?lastingDef:0):0
+    const phase=Math.floor(initial*(1+(onImpact+bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
     return Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
   }
   function defense(state,receiving=false){
@@ -803,7 +804,11 @@ function quickMember(slot,line,i,data){
   const afterHit=n=>defense({...afterState(n),received:1,guarded:hit.guarded})
   const firstHitDef=defense(before,true),postHitDef=defense(hit)
   const hitChangesDef=firstHitDef!==def||postHitDef!==def||afterHit(0)!==after(0)||afterHit(possible)!==after(possible)
-  return {card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
+  function normalHit(atk,afterSuper){
+    const state=afterSuper?afterState(0):before
+    return receive(atk,state,defense(state,true))
+  }
+  return {normalHit,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
     sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
@@ -974,6 +979,7 @@ function drawQuick(data,boss,moves){
     }
     if(patterns.some(p=>p.areas.length)) add(box,'p',t('Cada ataque de área golpea a los tres. El objetivo principal depende del momento del golpe.','Each area attack hits all three. The main target depends on attack timing.'))
   }else add(box,'p',t('Faltan datos de golpes o ATK. Elige otro jefe para comparar.','Missing hit count or ATK. Pick another boss to compare.'),'amber')
+  const damageLabel=n=>n===132?'9–132':fmt(n)
   const comparisons=[]
   for(const [r,positions] of [[1,[0,1,4]],[2,[2,3,5]]]){
     const slots=positions.map(pos=>teamSlots.find(s=>s.pos===pos))
@@ -1024,9 +1030,15 @@ function drawQuick(data,boss,moves){
       tile.append(selectSlot)
       add(tile,'small',unit.active.length+(unit.active.length===1?t(' enlace',' link'):t(' enlaces',' links')))
       defenseRows(tile,unit)
+      if(ready){
+        const hits=add(tile,'div','','normalHits')
+        add(hits,'small',t('Daño normal','Normal damage'))
+        add(hits,'strong',damageLabel(unit.normalHit(normal,false))+' → '+damageLabel(unit.normalHit(normal,true)))
+      }
       add(tile,'small','DR '+unit.dr+'%'+(unit.guard?' · 🛡':''))
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
+    if(ready) add(box,'p',t('Daño normal por personaje antes → después de su súper, sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','Normal damage per character before → after their super, without prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
     if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
     add(box,'p',t('Enlaces al nivel 10. Los extras muestran el máximo posible. Pulsa dos retratos para intercambiarlos.','Level 10 links. Extras show the possible maximum. Tap two portraits to swap.'))
     const change=add(box,'details','')
@@ -1044,25 +1056,27 @@ function drawQuick(data,boss,moves){
       }
     })
     if(ready){
-      for(const i of supers?[0,1,2]:[0]){
-        const result=evaluatePatterns(line,normal,special,patterns,i,hp)
-        const {taken,best,probability,mean,pattern,trace,conditional,withSuper}=result
-        const score=conditional??probability
-        const percent=x=>+(x*100).toFixed(1)+'%'
+      add(box,'h4',t('¿Sobrevive el equipo al turno?','Does the team survive the turn?'))
+      add(box,'p',t('Cada porcentaje cuenta los turnos que terminan con vida. La posición indica a quién va dirigido el súper enemigo, no la probabilidad de que lo reciba.','Each percentage counts turns ending with HP left. The slot is the assumed enemy super target, not its likelihood.'))
+      const scenarios=supers?[-1,0,1,2]:[-1]
+      for(const i of scenarios){
+        const sample=i<0?withoutSupers(patterns):patterns.filter(p=>p.super)
+        const result=evaluatePatterns(line,normal,special,sample,Math.max(i,0),hp)
+        const {taken,best,probability,mean,pattern,trace}=result
+        const title=i<0?t('Sin súper enemigo','No enemy super'):t('Súper a ','Super on ')+(i+1)+' · '+localName(line[i].card.name)
         const row=add(box,'div','','slot outcome')
-        add(row,'strong',(supers?t('Súper al slot ','Super in slot ')+(i+1):t('Sin súper','No super'))+' · '+
-          t('Sobrevives ','Survival ')+percent(score),score===1?'green':score?'amber':'red')
-        if(supers) add(row,'p',t('Con súper · ','With super · ')+withSuper+t(' casos. Supervivencia general ',' trials. Overall survival ')+percent(probability))
-        add(row,'p',t('HP perdidos de media ','Average HP lost ')+fmt(mean))
-        if(patterns.length>1) add(row,'p',t('Peor reparto observado · ','Worst observed pattern · ')+counts(pattern))
-        add(row,'p',t('Sin esquivar · ','Without dodge · ')+fmt(taken)+t(' de daño · ',' damage · ')+
-          (taken<hp?fmt(hp-taken)+' HP':'KO')+(best<taken?t(' · Con extras posibles ',' · With possible extras ')+(best<hp?fmt(hp-best)+' HP':'KO'):''))
+        add(row,'strong',title+' · '+ +(probability*100).toFixed(1)+'%'+t(' de supervivencia',' survival'),probability===1?'green':probability?'amber':'red')
+        if(i<0&&supers) add(row,'p',t('Referencia sin los súper del rival. Se mantienen los normales y los ataques de área.','Reference excluding enemy supers. Normal and area attacks stay in place.'))
+        add(row,'p',result.alive+t(' de ',' of ')+result.trials+t(' turnos superados · HP perdidos de media ',' turns survived · Average HP lost ')+fmt(mean))
+        if(sample.length>1) add(row,'p',t('Peor reparto observado · ','Worst observed pattern · ')+counts(pattern))
+        add(row,'p',t('Sin esquivar · ','Without dodge · ')+(taken<hp?fmt(hp-taken)+t(' HP restantes',' HP left'):t('KO · 0 HP restantes','KO · 0 HP left'))+
+          (best<taken&&best<hp?t(' · Con extras posibles ',' · With possible extras ')+fmt(hp-best)+' HP':''))
         const log=add(row,'details','')
-        add(log,'summary',t('Golpe a golpe sin esquiva','Hit by hit without dodge'))
+        add(log,'summary',t('Ver turno sin esquivas hasta el KO o fin del turno','View turn without dodges until KO or turn end'))
         for(const entry of trace){
           const action=[t('Ataca','Attacks'),'Normal',t('Súper','Super'),t('Área','Area')][entry.kind]
-          add(log,'p','S'+(entry.i+1)+' · '+action+' · DEF '+fmt(entry.def)+
-            (entry.kind?' · −'+fmt(entry.damage)+' → '+fmt(entry.hp)+' HP':' · +'+entry.extras+' SA'))
+          add(log,'p',(entry.i+1)+' · '+localName(line[entry.i].card.name)+' · '+action+' · DEF '+fmt(entry.def)+
+            (entry.kind?' · −'+damageLabel(entry.damage)+' → '+fmt(entry.hp)+' HP':' · +'+entry.extras+' SA'))
           if(!entry.hp) break
         }
       }
