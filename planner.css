@@ -82,6 +82,14 @@ label,.pair>*{min-width:0}
 .rotationTile button[aria-pressed=true]{outline:2px solid #ffca49}
 .rotationTile img{width:64px;max-width:100%;height:64px;object-fit:contain}
 .rotationTile small{color:#bbd1ea;font-weight:500;letter-spacing:0;font-size:inherit}
+.rotationTile button{flex:none;min-height:145px}
+.defStages{display:grid;gap:4px;text-align:center;font-variant-numeric:tabular-nums}
+.defStages small,.defStages b{display:block}
+.defStages .defStart b{color:#ffca49}
+.defStages .defHit b{color:#7de3c4}
+.defStageTitle{border-top:1px solid #29415e;padding-top:5px;font-weight:700}
+.rotationTile .defStages{margin-bottom:auto;padding:3px 0}
+details>.defStages{background:#091324;border-radius:10px;padding:10px}
 .rotationTile strong{color:#ffca49}
 #quick .outcome details{margin:6px 0 0;padding:7px;border:0;background:#091324}
 #quick .outcome summary{font-size:13px;color:#95caff}

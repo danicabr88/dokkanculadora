@@ -79,12 +79,19 @@ for(const [seza,pct] of [[false,180],[true,300]]){
 const bardock={id:1034901,potential:79,eza:false}
 const b=quickMember(bardock,[bardock,line[1],line[2]],0,{...ctx,turn:1,age:1})
 assert.ok(b.defense({received:0,evaded:0,attacks:0},true)>b.def)
+assert.ok(b.hitChangesDef)
+assert.equal(b.postHitDef,b.firstHitDef)
+assert.ok(b.afterHit(0)>b.after(0))
+assert.equal(b.afterHit(0),b.defense({received:1,attacks:1,attacked:true,extras:0,evaded:0}))
+assert.equal(u.firstHitDef,u.def)
+assert.ok(u.postHitDef>u.firstHitDef)
+assert.ok(u.afterHit(0)>u.after(0))
 let versions=0
 for(const profile of team){
   for(const stage of profile.intermediate?[0,1,2]:hasEza(profile)?[0,1]:[0]){
     const slot={id:profile.card.id,potential:55,eza:stage>0,seza:stage===2}
     const unit=quickMember(slot,[slot,piccolo,line[2]],0,{...ctx,turn:5})
-    for(const n of [unit.atk,unit.def,unit.after(0),unit.after(unit.possible),unit.dr,unit.dodge,unit.afterDodge]){
+    for(const n of [unit.atk,unit.def,unit.postHitDef,unit.firstHitDef,unit.afterHit(0),unit.afterHit(unit.possible),unit.after(0),unit.after(unit.possible),unit.dr,unit.dodge,unit.afterDodge]){
       assert.ok(Number.isFinite(n)&&n>=0,slot.id+' '+n)
     }
     assert.ok(unit.possible>=unit.guaranteed)

@@ -660,7 +660,7 @@ function quickMember(slot,line,i,data){
     for(const k of ['ATK','DEF','dr','dodge']) dest[k]+=source.stats[k]
   }
   const rolls=[],additional=[],growth=[],onHit=[],procs=[]
-  let receivingDef=0
+  let receivingDef=0,lastingDef=0
   let guaranteed=0,possible=0,unknown=mode.skipped+aura.missing
   for(const [kind,time,x,y,z,chance,test,duration,once,calc] of mode.effects){
     if(once&&data.age>duration) continue
@@ -702,6 +702,7 @@ function quickMember(slot,line,i,data){
     }
     if(time===6&&kind===2&&calc===2){
       receivingDef+=x
+      if(duration>0) lastingDef+=x
       continue
     }
     const stats=late?attack:start
@@ -770,7 +771,7 @@ function quickMember(slot,line,i,data){
   }
   function base(k,state,receiving=false){
     const {bonus,added,initial:proc}=changes(state)
-    const initial=Math.floor(final[k]*(100+start[k]+proc[k]+(receiving?receivingDef:0))/100)+flat[k]
+    const initial=Math.floor(final[k]*(100+start[k]+proc[k]+(k==='DEF'?(receiving?receivingDef:state.received?lastingDef:0):0))/100)+flat[k]
     const phase=Math.floor(initial*(1+(bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
     return Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
   }
@@ -795,10 +796,17 @@ function quickMember(slot,line,i,data){
     return loss({type:data.type,side:data.side,player:types[card.element%10],group:card.element>=20?'EXTREME':'SUPER',
       ...mitigation(state),off:0,res:0,def},value)
   }
+  // Compare identical supers after one landed hit before attacking.
+  const guarded=state=>mitigation(state).guard||beats[types[card.element%10]]===data.type
+  const hit={...before,received:1}
+  hit.guarded=guarded(hit)
+  const afterHit=n=>defense({...afterState(n),received:1,guarded:hit.guarded})
+  const firstHitDef=defense(before,true),postHitDef=defense(hit)
+  const hitChangesDef=firstHitDef!==def||postHitDef!==def||afterHit(0)!==after(0)||afterHit(possible)!==after(possible)
   return {card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
-    sources:aura.sources,firstHitDef:defense(before,true),defense,evasion,receive,combo,procs,
-    guarded:state=>mitigation(state).guard||beats[types[card.element%10]]===data.type,afterMitigation:mitigation(afterState(0))}
+    sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
+    guarded,afterMitigation:mitigation(afterState(0))}
 }
 
 const quickSettings={turn:1,hpPercent:100,enemyPercent:100,orbs:0}
@@ -888,7 +896,7 @@ function verificationPanel(box,add,data,boss,rows,hp){
     const record={boss:boss.name,path:boss.path,phase:boss.phase,turn:data.turn,hp,settings:quickSettings,
       item:data.item,itemDef:data.itemDef,team:teamSlots,rotations:entries.map(({unit,slot,r,i,input})=>({
         rotation:r,position:i+1,id:slot.id,name:unit.card.name,observedDEF:+input.value||null,
-        DEF:unit.def,afterSuper:unit.after(0),withExtras:unit.after(unit.possible),ATK:unit.atk,superATK:unit.power,
+        DEF:unit.def,firstHitDef:unit.firstHitDef,postHitDef:unit.postHitDef,afterSuperWithHit:unit.afterHit(0),withExtrasAndHit:unit.afterHit(unit.possible),afterSuper:unit.after(0),withExtras:unit.after(unit.possible),ATK:unit.atk,superATK:unit.power,
         guard:unit.guard,dr:unit.dr,dodge:unit.dodge,links:unit.active.map(a=>a[0]),support:unit.sources,
         history:unit.history,unresolved:unit.unknown}))}
     const link=document.createElement('a')
@@ -972,6 +980,29 @@ function drawQuick(data,boss,moves){
     const line=slots.map((s,i)=>quickMember(s,slots,i,data))
     add(box,'h3',t('Rotación ','Rotation ')+r)
     const grid=add(box,'div','','rotationGrid')
+    function defenseRows(parent,u){
+      const list=add(parent,'div','','defStages')
+      const row=(label,value,accent='')=>{
+        const cell=add(list,'div','',accent)
+        add(cell,'small',label)
+        add(cell,'b',fmt(value))
+      }
+      row(t('DEF inicial','Starting DEF'),u.def,'defStart')
+      if(u.hitChangesDef){
+        if(u.firstHitDef!==u.def&&u.firstHitDef!==u.postHitDef)
+          row(t('Al recibir','On impact'),u.firstHitDef,'defHit')
+        row(t('Tras 1 golpe','After 1 hit'),u.postHitDef,'defHit')
+      }
+      const supers=(label,n)=>{
+        add(list,'span',label,'defStageTitle')
+        if(u.hitChangesDef){
+          row(t('Sin golpe','No hit'),u.after(n))
+          row(t('Con 1 golpe','With 1 hit'),u.afterHit(n),'defHit')
+        }else add(list,'b',fmt(u.after(n)))
+      }
+      supers(t('Tras súper','After super'),0)
+      if(u.possible) supers(t('Con extras','With extras'),u.possible)
+    }
     let picked
     line.forEach((unit,i)=>{
       comparisons.push({unit,slot:slots[i],r,i})
@@ -992,13 +1023,12 @@ function drawQuick(data,boss,moves){
       add(selectSlot,'span',(i+1)+' · '+localName(unit.card.name))
       tile.append(selectSlot)
       add(tile,'small',unit.active.length+(unit.active.length===1?t(' enlace',' link'):t(' enlaces',' links')))
-      add(tile,'strong',fmt(unit.def))
-      add(tile,'span','↓ '+fmt(unit.after(0)))
-      add(tile,'span','↓ '+fmt(unit.after(unit.possible)))
+      defenseRows(tile,unit)
       add(tile,'small','DR '+unit.dr+'%'+(unit.guard?' · 🛡':''))
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
-    add(box,'p',t('DEF inicial ↓ tras súper ↓ con extras posibles. Pulsa dos retratos para intercambiarlos.','Starting DEF ↓ after super ↓ with possible extras. Tap two portraits to swap.'))
+    if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
+    add(box,'p',t('Enlaces al nivel 10. Los extras muestran el máximo posible. Pulsa dos retratos para intercambiarlos.','Level 10 links. Extras show the possible maximum. Tap two portraits to swap.'))
     const change=add(box,'details','')
     add(change,'summary',t('Cambiar cartas o usar la reserva','Change cards or use reserve'))
     line.forEach((unit,i)=>{
@@ -1040,9 +1070,7 @@ function drawQuick(data,boss,moves){
     line.forEach((u,i)=>{
       const detail=add(box,'details','')
       add(detail,'summary',(i+1)+' · '+u.card.name+' · '+u.active.length+t(' enlaces',' links')+' · DEF '+fmt(u.def)+' → '+fmt(u.after(0))+' → '+fmt(u.after(u.possible)))
-      add(detail,'p',t('Antes → tras súper → con adicionales posibles','Before → after super → with possible extras'))
-      if(u.firstHitDef!==u.def) add(detail,'p',t('DEF al recibir el primer golpe antes de atacar','DEF on first hit before attacking')+' '+fmt(u.firstHitDef))
-      add(detail,'strong','DEF '+[u.def,u.after(0),u.after(u.possible)].map(fmt).join(' → '))
+      defenseRows(detail,u)
       add(detail,'p','ATK '+fmt(u.atk)+' → '+(u.power==null?'—':fmt(u.power)))
       add(detail,'p',t('Esquiva ','Dodge ')+u.dodge+'% → '+u.afterDodge+'%')
       if(u.stackDef||u.stackAtk) add(detail,'p',t('Súper anteriores','Prior supers')+' · ATK +'+u.stackAtk+'% · DEF +'+u.stackDef+'%')
