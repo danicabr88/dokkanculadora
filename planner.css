@@ -1,4 +1,7 @@
 [hidden]{display:none!important}
+header .kofi{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid #ffca49;border-radius:12px;background:#282432;color:#ffca49;text-decoration:none;font-size:14px;font-weight:700}
+header .kofi:hover,header .kofi:focus-visible{background:#ffca49;color:#091324}
+@media(max-width:760px){header .kofi{order:1;width:100%}}
 main{align-items:start}
 #modes{margin:0 auto 18px;max-width:620px}
 #modes [aria-pressed=false]{background:#223652;color:#dbe6fa}
