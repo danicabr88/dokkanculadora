@@ -1,7 +1,11 @@
 const cacheName='dokal-local-d061e381a724cfa6'
 const files=['./index.html','./planner.css','./planner.js','./offense.js','./languages.js','./damage.js','./dokkan.js','./events.js','./datos/combates.js','./datos/personajes.js','./icon.svg','./manifest.webmanifest']
 files.push('./icon192.png','./icon512.png','./team.js','./simulation.js')
-self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files))))
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const cache=await caches.open(cacheName)
+  await cache.addAll(files.map(file=>new Request(file,{cache:'reload'})))
+  await self.skipWaiting()
+})()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   for(const name of await caches.keys()){
     if(name.startsWith('dokal-local-') && name!==cacheName) await caches.delete(name)

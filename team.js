@@ -814,9 +814,10 @@ function quickMember(slot,line,i,data){
     guarded,afterMitigation:mitigation(afterState(0))}
 }
 
-function attackRange(unit){
-  const min=unit.combo(null,'guaranteed').attacks
-  const max=unit.combo(null,'possible').attacks
+function attackRange(unit,additional=false){
+  const min=unit.combo(null,'guaranteed').attacks-Number(additional)
+  const max=unit.combo(null,'possible').attacks-Number(additional)
+  if(additional) return min===max?String(min):min+'–'+max
   if(min===max) return min===1?t('1 ataque','1 attack'):min+t(' ataques',' attacks')
   return t(min+' a '+max+' ataques',min+'–'+max+' attacks')
 }
@@ -1092,7 +1093,10 @@ function drawQuick(data,boss,moves){
       tile.append(selectSlot)
       add(tile,'small',unit.active.length+(unit.active.length===1?t(' enlace',' link'):t(' enlaces',' links')))
       defenseRows(tile,unit)
-      add(tile,'b',attackRange(unit),'defStageTitle')
+      const attacks=add(tile,'div','','defStageTitle attackRange')
+      add(attacks,'small',t('Adicionales','Additional attacks'))
+      add(attacks,'b',attackRange(unit,true))
+      add(attacks,'small',attackRange(unit)+t(' en total',' total'))
       if(ready){
         const hits=add(tile,'div','','normalHits')
         function damageRow(label,atk,showBefore){
