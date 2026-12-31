@@ -117,3 +117,12 @@ details>.defStages{background:#091324;border-radius:10px;padding:10px}
 #quick details select{min-width:0}
 #quick details label{min-width:0}
 .teamMatches button img{width:58px;height:58px}
+
+#quick .koLegend{font-weight:700}
+.actionHistory{margin:12px 0;padding:10px;border:1px solid #29415e;border-radius:10px;background:#091324}
+.actionGrid{display:grid;grid-template-columns:1.3fr repeat(2,minmax(0,1fr));align-items:center;gap:6px 8px;font-size:.9em}
+.actionGrid span:nth-child(-n+3){text-align:center;color:#bbd1ea}
+#quick .actionGrid input{width:100%;min-width:0;padding:6px;text-align:center;font-variant-numeric:tabular-nums}
+.actionGrid .historyNote,.actionGrid .historyReset{grid-column:1/-1}
+.actionGrid .historyNote{color:#bbd1ea}
+#quick .historyReset{justify-self:start;padding:5px 10px;font-size:.9em}

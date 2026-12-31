@@ -207,7 +207,7 @@ function teamPresets(box,count){
       input.focus()
       return
     }
-    const slots=teamSlots.map(({supers,priorHits,orbs,rainbow,color,...permanent})=>permanent)
+    const slots=teamSlots.map(({actions,supers,priorHits,orbs,rainbow,color,...permanent})=>permanent)
     update([...teams,{name,slots}])
     input.value=''
   })
@@ -309,7 +309,7 @@ function drawTeam(){
         const more=()=>{
           for(const c of options.splice(0,25)){
             const entry=button(types[c.element%10]+' · '+c.name+' · '+c.subname+' #'+c.id,()=>{
-              for(const key of ['form','formBonus','field','activeSkill','formTurn','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
+              for(const key of ['form','formBonus','field','activeSkill','formTurn','actions','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
               s.id=c.id
               s.eza=false; s.seza=false
               finishSelection()
@@ -336,7 +336,7 @@ function drawTeam(){
       input.placeholder=t('Nombre, categoría o ID','Name, category or ID')
       row.append(input,filters,matches)
       if(i===1&&teamSlots[0].id) row.append(button(t('Mismo líder','Same leader'),()=>{
-        for(const key of ['form','formBonus','field','activeSkill','formTurn','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
+        for(const key of ['form','formBonus','field','activeSkill','formTurn','actions','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
         s.id=teamSlots[0].id
         s.eza=teamSlots[0].eza; s.seza=!!teamSlots[0].seza
         s.potential=teamSlots[0].potential
@@ -560,6 +560,7 @@ function quickCondition(test,slot,data,time){
     const count=sphereCount(a,data)
     return count===null?null:count>=b
   }
+  if(type===44&&a>=1&&a<=5) return (data.actionTotals?.[a]||0)>=b
   if(type===40&&time===5) return data.hasSuper
   if(type===46&&[32,64].includes(b)){
     if(a===1&&c===1&&data.enemies===1) return data.side===(b===64?'EXTREME':'SUPER')
@@ -624,6 +625,18 @@ function enemyPatterns(boss,turn,hp){
 }
 
 // Independent opening turns. Slot 2 gets the union of both adjacent link sets.
+function turnRecord(slot,turn,predicted=0,normal=0){
+  const values=slot.actions?.[turn]||{}
+  const read=(key,fallback=0)=>Number.isSafeInteger(values[key])&&values[key]>=0?values[key]:fallback
+  const count=read('supers',predicted)
+  const normals=read('normal',normal)
+  const hitSuper=read('hitSuper'),dodgeSuper=read('dodgeSuper')
+  const received=read('hit',turn===0?slot.priorHits||0:0)+hitSuper
+  const evaded=read('dodge')+dodgeSuper
+  return {turn,count,normals,predicted,normal,attacks:normals+count,received,evaded,hitSuper,dodgeSuper,
+    guards:Math.min(received,read('guards'))}
+}
+
 function quickMember(slot,line,i,data){
   const {final}=member(slot)
   const p=combatProfile(slot)
@@ -634,6 +647,39 @@ function quickMember(slot,line,i,data){
   const first=moves.at(-1), extra=moves[0]
   data=actorContext({...data,line},slot,i)
   const {interval}=data
+  const history=[]
+  let stackDef=0,stackAtk=0
+  const current=turnRecord(slot,data.turn)
+  const inWindow=(h,duration)=>h.turn?data.turn-h.turn<duration:duration===999
+  if(!data.historyOnly){
+    // Include explicit records even if the character moved between slots.
+    for(let turn=data.turn-1;turn>=0;turn--){
+      const scheduled=turn>0&&(data.turn-turn)%interval===0
+      if(turn&&!scheduled&&!slot.actions?.[turn]&&slot.supers?.[turn]==null) continue
+      const previous=slot.form&&turn<slot.formTurn?{...slot,form:0,activeSkill:false}:slot
+      const priorMode=passiveMode(previous)
+      const priorMoves=priorMode.moves.length?priorMode.moves:combatProfile(previous).combat.moves
+      const predicted=scheduled?quickMember(previous,line,i,{...data,turn,historyOnly:true}):{supers:0,normal:0}
+      const record=turnRecord(slot,turn,slot.supers?.[turn]??predicted.supers,predicted.normal)
+      history.push(record)
+      for(const [move,n] of [[priorMoves.at(-1),Math.min(1,record.count)],[priorMoves[0],Math.max(0,record.count-1)]]){
+        for(const [duration,a,d] of move?.boosts||[]){
+          if(!inWindow(record,duration)) continue
+          stackDef+=n*d
+          stackAtk+=n*a
+        }
+      }
+    }
+  }
+  const totals=[0,0,0,0,0,0]
+  for(const h of [current,...history]){
+    totals[1]+=h.count
+    totals[2]+=h.attacks
+    totals[3]+=h.received
+    totals[4]+=h.guards
+    totals[5]+=h.evaded
+  }
+  data.actionTotals=totals
   const item=itemEffect({...data,player:types[card.element%10]})
   const active=p.links.filter(([name])=>line.some((other,j)=>{
     const peer=combatProfile(other)
@@ -661,12 +707,20 @@ function quickMember(slot,line,i,data){
     const dest=source.flat?flat:start
     for(const k of ['ATK','DEF','dr','dodge']) dest[k]+=source.stats[k]
   }
-  const rolls=[],additional=[],growth=[],onHit=[],procs=[]
+  const rolls=[],additional=[],growth=[],onHit=[],procs=[],onSuper=[]
   let receivingDef=0,lastingDef=0
   let guaranteed=0,possible=0,unknown=mode.skipped+aura.missing
   for(const [kind,time,x,y,z,chance,test,duration,once,calc] of mode.effects){
-    if(once&&data.age>duration) continue
     const event=test?.[0]
+    const threshold=event===44
+    if(time===6&&event===40&&chance===100&&[1,2,3,13,78,91].includes(kind)){
+      const triggers=[current,...history].filter(h=>h.hitSuper)
+      const trigger=once?triggers.at(-1):triggers[0]
+      const active=trigger&&(duration>1||once)&&inWindow(trigger,duration)
+      if(active||!once||!trigger) onSuper.push({kind,x,y,active})
+      continue
+    }
+    if(once&&data.age>duration&&!threshold&&![5,7].includes(time)) continue
     const afterSuper=time===5&&event===40
     const either=time===7&&event==='|'&&test.length===3&&test.slice(1).every(t=>[24,43].includes(t[0]))
     const onReceive=time===7&&event===24
@@ -675,16 +729,19 @@ function quickMember(slot,line,i,data){
     const enabled=onReceive||onEvade||either||onGuard?true:quickCondition(test,i,data,time)
     if(enabled===false) continue
     const accumulating=kind===98&&[1,5,7].includes(time)
-    const resolved=[1,3,4,6,11,15].includes(time)||afterSuper||onReceive||onEvade||either||accumulating
+    const resolved=threshold||[1,3,4,6,11,15].includes(time)||afterSuper||onReceive||onEvade||either||accumulating
     if(enabled===null||!resolved){unknown++;continue}
     if(accumulating){
       if(time===7&&!onReceive&&!onEvade&&!either){unknown++;continue}
       growth.push({time,x,y,z,duration,afterSuper,onEvade,either})
       continue
     }
-    if(onReceive||onEvade||either||onGuard){
-      if(kind===81||chance!==100){unknown++;continue}
-      onHit.push({kind,x,y,onEvade,either,onGuard,flat:calc===0&&kind<=3})
+    if(kind===81&&(onReceive||onEvade||either||onGuard)){
+      const triggered=h=>onGuard?h.guards:either?h.evaded+h.received:onEvade?h.evaded:h.received
+      if(!triggered(current)&&!history.some(h=>inWindow(h,duration)&&triggered(h))) continue
+    }else if(onReceive||onEvade||either||onGuard){
+      if(chance!==100){unknown++;continue}
+      onHit.push({kind,x,y,onEvade,either,onGuard,duration,flat:calc===0&&kind<=3})
       continue
     }
     if(kind===81){
@@ -730,23 +787,14 @@ function quickMember(slot,line,i,data){
     }
     return {extras,attacks}
   }
-  if(data.historyOnly) return first?1+guaranteed:0
-  let stackDef=0,stackAtk=0
-  const history=[]
-  for(let turn=data.turn-interval;turn>0;turn-=interval){
-    const previous=slot.form&&turn<slot.formTurn?{...slot,form:0,activeSkill:false}:slot
-    const priorMoves=previous===slot?moves:passiveMode(previous).moves
-    const predicted=quickMember(previous,line,i,{...data,turn,historyOnly:true})
-    const count=slot.supers?.[turn]??predicted
-    history.push({turn,count,predicted})
-    for(const [move,n] of [[priorMoves.at(-1),Math.min(1,count)],[priorMoves[0],Math.max(0,count-1)]]){
-      for(const [duration,a,d] of move?.boosts||[]){
-        if(data.turn-turn>=duration) continue
-        stackDef+=n*d
-        stackAtk+=n*a
-      }
-    }
+  if(data.historyOnly){
+    const fixed=combo(null,'guaranteed')
+    const supers=first?1+fixed.extras:0
+    return {supers,normal:fixed.attacks-supers}
   }
+  const main=Math.min(1,current.count)
+  stackDef+=main*(first?.defense||0)+(current.count-main)*(extra?.defense||0)
+  stackAtk+=main*(first?.atk||0)+(current.count-main)*(extra?.atk||0)
   const before={received:0,evaded:0,attacks:0,extras:0,attacked:false}
   const afterState=n=>({...before,attacked:true,attacks:1+n,extras:n})
   function changes(state){
@@ -755,16 +803,26 @@ function quickMember(slot,line,i,data){
       if(p.late&&!state.attacked) continue
       applyBonus(p.flat?added:p.late?bonus:initial,p.kind,p.x,p.y)
     }
+    for(const e of onSuper){
+      if(e.active||state.incomingSuper) applyBonus(bonus,e.kind,e.x,e.y)
+    }
     for(const e of onHit){
-      if(e.onGuard?state.guarded:e.either?state.evaded+state.received:e.onEvade?state.evaded:state.received) applyBonus(e.flat?added:bonus,e.kind,e.x,e.y)
+      const triggered=h=>e.onGuard?h.guards:e.either?h.evaded+h.received:e.onEvade?h.evaded:h.received
+      if(triggered({...state,guards:state.guarded})||triggered(current)||history.some(h=>inWindow(h,e.duration)&&triggered(h))) applyBonus(e.flat?added:bonus,e.kind,e.x,e.y)
     }
     for(const e of growth){
-      const past=history.filter(h=>data.turn-h.turn<e.duration)
+      const past=history.filter(h=>inWindow(h,e.duration))
       let count
-      if(e.time===1) count=past.length+1
-      if(e.time===5) count=past.reduce((s,h)=>s+(e.afterSuper?h.count:Math.max(1,h.count)),0)+
-        (e.afterSuper?(state.attacked&&first?1:0)+state.extras:state.attacks)
-      if(e.time===7) count=e.onEvade?state.evaded:state.received+(e.either?state.evaded:0)+(e.duration>1?(slot.priorHits||0):0)
+      if(e.time===1) count=past.filter(h=>h.turn&&(data.turn-h.turn)%interval===0).length+1
+      if(e.time===5){
+        const performed=h=>e.afterSuper?h.count:h.attacks
+        count=performed(current)+past.reduce((n,h)=>n+performed(h),0)+
+          (e.afterSuper?(state.attacked&&first?1:0)+state.extras:state.attacks)
+      }
+      if(e.time===7){
+        const taken=h=>e.either?h.received+h.evaded:e.onEvade?h.evaded:h.received
+        count=taken(current)+taken(state)+past.reduce((n,h)=>n+taken(h),0)
+      }
       const amount=Math.min(e.y,count*e.x)
       bonus[['ATK','DEF','','dodge','dr'][e.z]]+=amount
     }
@@ -776,7 +834,7 @@ function quickMember(slot,line,i,data){
   function base(k,state,receiving=false){
     const {bonus,added,initial:proc}=changes(state)
     const initial=Math.floor(final[k]*(100+start[k]+proc[k])/100)+flat[k]
-    const onImpact=k==='DEF'?(receiving?receivingDef:state.received?lastingDef:0):0
+    const onImpact=k==='DEF'?(receiving?receivingDef:(state.received||current.received)?lastingDef:0):0
     const phase=Math.floor(initial*(1+(onImpact+bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
     const linked=Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
     return Math.floor(linked*(100+manual[k])/100)
@@ -786,7 +844,7 @@ function quickMember(slot,line,i,data){
     return Math.floor(base('DEF',state,receiving)*(100+raises)/100)
   }
   const def=defense(before),after=n=>defense(afterState(n)),atk=base('ATK',before)
-  const power=first?Math.floor(base('ATK',{...before,attacked:true})*(p.kiMax||100)/100*(first.power+first.atk+stackAtk)/100):null
+  const power=first?Math.floor(base('ATK',afterState(0))*(p.kiMax||100)/100*(first.power+first.atk+stackAtk)/100):null
   const passive=(slot.eza&&!slot.seza&&p.intermediatePassive)||(slot.eza&&card.eza_passive_skill_description)||card.passive_skill_description||''
   function evasion(state){
     if(data.noDodge&&!manual.cancelLock) return 0
@@ -810,13 +868,13 @@ function quickMember(slot,line,i,data){
   const afterHit=n=>defense({...afterState(n),received:1,guarded:hit.guarded})
   const firstHitDef=defense(before,true),postHitDef=defense(hit)
   const hitChangesDef=firstHitDef!==def||postHitDef!==def||afterHit(0)!==after(0)||afterHit(possible)!==after(possible)
-  function normalHit(atk,afterSuper){
-    const state=afterSuper?afterState(0):before
+  function normalHit(atk,afterSuper,incomingSuper=false){
+    const state={...(afterSuper?afterState(0):before),incomingSuper}
     return receive(atk,state,defense(state,true))
   }
   return {normalHit,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
-    sources:[...aura.sources,...manual.sources],firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
+    current,sources:[...aura.sources,...manual.sources],firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
 }
 
@@ -928,6 +986,83 @@ function verificationPanel(box,add,data,boss,rows,hp){
   panel.append(exportButton)
 }
 const observedDef=new Map()
+
+function actionControls(detail,add,slot,unit,r,i,turn){
+  const panel=add(detail,'div','','actionHistory')
+  const label=add(panel,'label',t('Historial de ataques','Attack history'))
+  const select=add(label,'select','')
+  const id='history-'+r+'-'+i
+  select.id=id
+  for(let n=turn;n>=0;n--){
+    const title=n===0?t('Antes de esta fase','Before this phase'):t('Turno ','Turn ')+n+
+      (n===turn?t(' · Ya realizados',' · So far'):slot.actions?.[n]?t(' · Manual',' · Manual'):'')
+    select.add(new Option(title,n))
+  }
+  const grid=add(panel,'div','','actionGrid')
+  function show(){
+    const n=+select.value
+    const h=n===turn?unit.current:unit.history.find(x=>x.turn===n)||turnRecord(slot,n)
+    grid.replaceChildren()
+    add(grid,'span','')
+    add(grid,'span',t('Normales','Normals'))
+    add(grid,'span',t('Súper','Supers'))
+    function input(key,title,value){
+      const el=add(grid,'input','')
+      el.type='number'
+      el.min=0
+      el.step=1
+      el.inputMode='numeric'
+      el.id=id+'-'+key
+      el.setAttribute('aria-label',title)
+      el.value=value
+      el.oninput=e=>e.stopPropagation()
+      el.onchange=e=>{
+        e.stopPropagation()
+        if(!el.value||!el.checkValidity()||!Number.isSafeInteger(el.valueAsNumber)){el.value=value;return}
+        slot.actions??={}
+        slot.actions[n]??={}
+        slot.actions[n][key]=el.valueAsNumber
+        refresh(el.id)
+      }
+    }
+    function row(name,key,normal,special){
+      add(grid,'span',name)
+      input(key,name+t(' normales',' normals'),normal)
+      input(key==='normal'?'supers':key+'Super',name+t(' súper',' supers'),special)
+    }
+    row(t('Realizados','Performed'),'normal',h.normals,h.count)
+    row(t('Recibidos','Taken'),'hit',h.received-h.hitSuper,h.hitSuper)
+    row(t('Esquivados','Dodged'),'dodge',h.evaded-h.dodgeSuper,h.dodgeSuper)
+    if(passiveMode(slot).effects.some(e=>e[6]?.[0]===44&&e[6][1]===4)){
+      add(grid,'span',t('Con guardia','Guarded'))
+      input('guards',t('Recibidos con guardia','Guarded hits'),h.guards)
+    }
+    const note=n===0?t('Solo se conservan los aumentos de toda la batalla.','Only battle-long boosts carry over.'):
+      n===turn?t('Cuenta solo lo ocurrido antes del próximo golpe. No incluyas las esquivas en recibidos.','Count only actions before the next hit. Exclude dodges from hits taken.'):
+      t('Sin editar se estiman los ataques garantizados. Introduce 0 si no atacó.','Defaults to guaranteed attacks. Enter 0 if the character did not attack.')
+    add(grid,'small',note,'historyNote')
+    const reset=add(grid,'button',t('Restablecer este turno','Reset this turn'),'historyReset')
+    reset.type='button'
+    reset.onclick=()=>{
+      delete slot.actions?.[n]
+      delete slot.supers?.[n]
+      if(n===0) delete slot.priorHits
+      refresh(id)
+    }
+  }
+  function refresh(focus){
+    const value=select.value
+    saveTeam()
+    const next=document.getElementById(id)
+    next.closest('details').open=true
+    next.value=value
+    next.onchange()
+    document.getElementById(focus)?.focus({preventScroll:true})
+  }
+  select.oninput=e=>e.stopPropagation()
+  select.onchange=show
+  show()
+}
 
 function formControls(detail,add,slot,rotation,index,turn){
   const base=localProfiles[slot.id].card
@@ -1142,8 +1277,8 @@ function drawQuick(data,boss,moves){
   }else add(box,'p',t('Faltan datos de golpes o ATK. Elige otro jefe para comparar.','Missing hit count or ATK. Pick another boss to compare.'),'amber')
   if(ready){
     const legend=add(box,'p','')
-    add(legend,'b',t('Rojo: KO de un golpe. ','Red: one-hit KO. '),'red')
-    legend.append(t('Antes → después de atacar. Sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','Before → after attacking. No prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
+    add(legend,'span',t('Rojo indica KO de un golpe. ','Red means a one-hit KO. '),'red koLegend')
+    legend.append(t('Antes → después de atacar. Se parte del historial indicado, sin esquiva ni crítico enemigo. 9–132 indica daño mínimo.','Before → after attacking. Uses recorded history without dodge or enemy critical hits. 9–132 means minimum damage.'))
     if(supers) legend.append(t(' En los slots 2 y 3 el daño de súper es posterior al ataque.',' In slots 2 and 3, super damage is shown after attacking.'))
   }
   const damageLabel=n=>n===132?'9–132':fmt(n)
@@ -1165,11 +1300,12 @@ function drawQuick(data,boss,moves){
         add(cell,'small',label)
         add(cell,'b',fmt(value))
       }
-      row(t('DEF inicial','Starting DEF'),u.def,'defStart')
+      const logged=u.current.attacks||u.current.received||u.current.evaded
+      row(logged?t('DEF actual','Current DEF'):t('DEF inicial','Starting DEF'),u.def,'defStart')
       if(u.hitChangesDef){
         if(u.firstHitDef!==u.def&&u.firstHitDef!==u.postHitDef)
           row(t('Al recibir','On impact'),u.firstHitDef,'defHit')
-        row(t('Tras 1 golpe','After 1 hit'),u.postHitDef,'defHit')
+        row(logged?t('Tras otro golpe','After another hit'):t('Tras 1 golpe','After 1 hit'),u.postHitDef,'defHit')
       }
       const supers=(label,n)=>{
         add(list,'span',label,'defStageTitle')
@@ -1178,7 +1314,7 @@ function drawQuick(data,boss,moves){
           row(t('Con 1 golpe','With 1 hit'),u.afterHit(n),'defHit')
         }else add(list,'b',fmt(u.after(n)))
       }
-      supers(t('Tras súper','After super'),0)
+      supers(u.current.count?t('Tras otro súper','After another super'):t('Tras súper','After super'),0)
       if(u.possible) supers(t('Con extras','With extras'),u.possible)
     }
     let picked
@@ -1209,11 +1345,11 @@ function drawQuick(data,boss,moves){
       add(attacks,'small',attackRange(unit)+t(' en total',' total'))
       if(ready){
         const hits=add(tile,'div','','normalHits')
-        function damageRow(label,atk,showBefore){
+        function damageRow(label,atk,showBefore,incomingSuper=false){
           add(hits,'small',label)
           const row=add(hits,'strong','')
           const value=post=>{
-            const n=unit.normalHit(Math.floor(atk*(100-effects.reduction)/100),post)
+            const n=unit.normalHit(Math.floor(atk*(100-effects.reduction)/100),post,incomingSuper)
             const lethal=(n===132?9:n)>=rotationHP
             const amount=add(row,'span',damageLabel(n),lethal?'red':'')
             if(lethal) amount.title=t('KO de un golpe','One-hit KO')
@@ -1225,12 +1361,12 @@ function drawQuick(data,boss,moves){
           value(true)
         }
         damageRow(t('Daño normal','Normal damage'),normal,true)
-        if(supers) damageRow(t('Daño de súper','Super damage'),special,i===0)
+        if(supers) damageRow(t('Daño de súper','Super damage'),special,i===0,true)
       }
       add(tile,'small','DR '+unit.dr+'%'+(unit.guard?' · 🛡':''))
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
-    if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
+    if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe añade un golpe al historial antes del próximo súper. Las esquivas se cuentan aparte.','With 1 hit adds one hit before the next super. Dodges count separately.'))
     add(box,'p',t('Ataques estimados: normales y súper, incluidos los adicionales. La DEF con extras supone el máximo de súper. Enlaces al nivel 10. Pulsa dos retratos para intercambiarlos.','Estimated attacks include normals, supers and additional attacks. DEF with extras assumes the maximum number of supers. Level 10 links. Tap two portraits to swap.'))
     const change=add(box,'details','')
     add(change,'summary',t('Cambiar cartas o usar la reserva','Change cards or use reserve'))
@@ -1253,8 +1389,9 @@ function drawQuick(data,boss,moves){
       defenseRows(detail,u)
       add(detail,'p','ATK '+fmt(u.atk)+' → '+(u.power==null?'—':fmt(u.power)))
       add(detail,'p',t('Esquiva ','Dodge ')+u.dodge+'% → '+u.afterDodge+'%')
-      if(u.stackDef||u.stackAtk) add(detail,'p',t('Súper anteriores','Prior supers')+' · ATK +'+u.stackAtk+'% · DEF +'+u.stackDef+'%')
+      if(u.stackDef||u.stackAtk) add(detail,'p',t('Bonos de súper acumulados','Accumulated super boosts')+' · ATK +'+u.stackAtk+'% · DEF +'+u.stackDef+'%')
       const slot=slots[i]
+      actionControls(detail,add,slot,u,r,i,data.turn)
       const advanced=add(detail,'div','','pair')
       const option=(key,label,max,values)=>{
         const select=add(add(advanced,'label',label),'select','')
@@ -1272,7 +1409,6 @@ function drawQuick(data,boss,moves){
       }
       option('aa',t('Nivel adicional','Additional level'),50)
       option('evade',t('Nivel de esquiva','Dodge level'),50)
-      option('priorHits',t('Golpes recibidos antes','Previous hits taken'),50)
       option('orbs',t('Esferas de esta carta','Orbs for this card'),0,[[-1,'Auto'],...Array.from({length:24},(_,n)=>[n,n])])
       option('rainbow',t('De ellas, arcoíris','Of which rainbow'),23)
       option('color',t('Color del resto','Other orbs color'),0,[[0,'—'],...types.map((name,j)=>[1<<j,name])])
@@ -1280,26 +1416,6 @@ function drawQuick(data,boss,moves){
       for(const source of u.sources){
         const values=Object.entries(source.stats).filter(([,n])=>n).map(([k,n])=>k+' +'+n+(source.flat?'':'%'))
         add(detail,'p',t('Apoyo de ','Support from ')+source.name+' · '+values.join(' · '),'green')
-      }
-      if(u.history.length){
-        const log=add(detail,'details','')
-        add(log,'summary',t('Ajustar súper anteriores','Edit previous supers'))
-        for(const {turn,count,predicted} of u.history){
-          const select=add(add(log,'label',t('Turno ','Turn ')+turn),'select','')
-          select.add(new Option('Auto · '+predicted,'',false,slots[i].supers?.[turn]==null))
-          for(let n=0;n<=Math.max(10,predicted);n++) select.add(new Option(n,n,false,slots[i].supers?.[turn]===n))
-          select.oninput=e=>{
-            e.stopPropagation()
-            const slot=slots[i]
-            slot.supers??={}
-            if(select.value==='') delete slot.supers[turn]
-            else slot.supers[turn]=+select.value
-            const index=[...box.children].filter(el=>el.tagName==='DETAILS').indexOf(detail)
-            saveTeam()
-            const updated=[...box.children].filter(el=>el.tagName==='DETAILS')[index]
-            updated.open=updated.querySelector('details').open=true
-          }
-        }
       }
       for(const proc of u.procs){
         const label={2:'DEF',3:'ATK + DEF',13:t('Reducción','Reduction'),78:t('Guardia','Guard'),91:t('Esquiva','Dodge')}[proc.kind]

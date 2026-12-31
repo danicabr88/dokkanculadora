@@ -237,6 +237,30 @@ chooseForm(youth,4034971)
 assert.equal(gohanDef(),baseDef)
 enable(youth,'activeSkill')
 assert.equal(gohanDef(),2*baseDef)
+// Edit one turn, keep the same panel open and reset only that turn.
+const inputs=[]
+const mockAdd=(_,tag)=>{
+  const input={tag,add(option){this.value??=String(option.value)},replaceChildren(){},
+    setAttribute(){},checkValidity(){return true},closest(){return {}},focus(){}}
+  inputs.push(input)
+  return input
+}
+document.getElementById=id=>inputs.findLast(el=>el.id===id)
+const actor={id:1034201,potential:55,actions:{1:{normal:2}}}
+const renderLog=()=>actionControls({},mockAdd,actor,quickMember(actor,[actor,piccolo,line[2]],0,{...ctx,turn:3}),1,0,3)
+saveTeam=renderLog
+renderLog()
+const changeHit=document.getElementById('history-1-0-hitSuper')
+changeHit.value='2'
+changeHit.valueAsNumber=2
+changeHit.onchange({stopPropagation(){}})
+assert.equal(actor.actions[3].hitSuper,2)
+assert.equal(document.getElementById('history-1-0-hitSuper').value,2)
+inputs.findLast(el=>el.tag==='button').onclick()
+assert.equal(actor.actions[3],undefined)
+assert.equal(actor.actions[1].normal,2)
+document.getElementById=()=>null
+saveTeam=()=>{}
 const original=teamSlots
 teamSlots=[{id:1027221},{id:1029051}]
 enable(teamSlots[0],'field')
@@ -245,6 +269,29 @@ assert.ok(!teamSlots[0].field)
 assert.equal(activeField().dokkan_field_id,6)
 teamSlots=original
 saveTeam=saved
+// History separates attacks performed, hits taken and dodges, including explicit zeroes.
+function recorded(id,values,turn=1,when=turn){
+  const character={id,potential:55,actions:{[when]:values}}
+  return quickMember(character,[character,piccolo,line[2]],0,{...ctx,turn})
+}
+assert.ok(recorded(1034201,{normal:2}).def>recorded(1034201,{}).def)
+assert.equal(recorded(1034201,{normal:3}).def,recorded(1034201,{normal:20}).def)
+assert.equal(recorded(1025091,{normal:2}).atk,recorded(1025091,{}).atk)
+assert.ok(recorded(1025091,{supers:2}).atk>recorded(1025091,{}).atk)
+assert.ok(recorded(1026431,{hit:1,hitSuper:1}).def>recorded(1026431,{hit:1}).def)
+assert.equal(recorded(1026431,{dodgeSuper:2}).def,recorded(1026431,{}).def)
+assert.ok(recorded(1028161,{dodge:1,dodgeSuper:1},3,1).def>recorded(1028161,{},3,1).def)
+assert.equal(recorded(1028161,{hit:3}).def,recorded(1028161,{}).def)
+assert.ok(recorded(1034551,{hitSuper:1}).def>recorded(1034551,{hit:1}).def)
+assert.equal(recorded(1034551,{dodgeSuper:1}).def,recorded(1034551,{hit:1}).def)
+assert.ok(recorded(1034121,{supers:7}).guaranteed>recorded(1034121,{normal:7}).guaranteed)
+assert.equal(recorded(stacker.card.id,{normal:2,supers:0},3,1).stackDef,0)
+assert.ok(recorded(stacker.card.id,{supers:1},3,1).stackDef>0)
+assert.equal(recorded(1034201,{normal:0,supers:0},3,1).history[0].attacks,0)
+assert.equal(turnRecord({priorHits:4},0).received,4)
+const temporary=team.find(p=>p.combat.moves.at(-1)?.boosts.some(([duration,a,d])=>duration===3&&d>0))
+assert.ok(recorded(temporary.card.id,{supers:1},3,1).stackDef>0)
+assert.equal(recorded(temporary.card.id,{supers:1},4,1).stackDef,recorded(temporary.card.id,{supers:0},4,1).stackDef)
 const raditz=localBosses['1778'].enemies[0]
 const [pattern]=enemyPatterns(raditz,1,100)
 assert.equal(pattern.normal,4)
