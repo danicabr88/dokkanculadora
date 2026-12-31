@@ -60,22 +60,71 @@ function auraBonuses(line,data,card){
   return {sources,missing}
 }
 
-function bossGrowth(boss,turn){
-  let pct=0
-  for(const s of boss?.skills||[]){
-    if(s.causality_conditions||s.causality_rows?.length||s.probability!==100||s.name!=='ATK Boost') continue
+// Counts describe the instant immediately before the incoming hit.
+function bossAtkRules(boss){
+  const rules=[]
+  for(const skill of boss?.skills||[]){
+    const s=typeof localSkills!=='undefined'&&localSkills[skill.id]||skill
+    if(![23,25].includes(s.efficacy_type)||![1,4].includes(s.target_type??1)) continue
     const text=(s.description||'').replace(/\s+/g,' ')
-    if(s.efficacy_type===25&&/each turn passed/i.test(text))
-      pct+=Math.min((turn-1)*s.eff_value1,s.eff_value2||Infinity)
-    if(s.efficacy_type===23&&/from the character's entry turn/i.test(text)&&turn<=Math.max(1,s.turn))
-      pct+=s.eff_value1
+    if(!/\bATK\b/.test(text)) continue
+    const step=s.eff_value1*(s.calc_option===3?-1:1)
+    const flat=s.calc_option===0
+    const add=(key,amount)=>rules.push({key,amount,flat,id:s.id})
+    if(s.probability!==100){
+      if(/chance of ATK .*within the turn/i.test(text)) add('chance:'+s.id,n=>n?step:0)
+      continue
+    }
+    const stack=n=>Math.sign(step)*Math.min(Math.abs(step)*n,Math.abs(s.eff_value2)||Infinity)
+    const start=Number(text.match(/starting from the (\d+)/i)?.[1])
+    const duration=Number(text.match(/for (\d+) turns? from/i)?.[1])
+    const on=Number(text.match(/on the (\d+)\w+ turn/i)?.[1])
+    if(/each turn passed/i.test(text)){
+      add('turn',turn=>stack(Math.max(0,turn-(start||2)+1)))
+    }else if(start||duration||on){
+      add('turn',turn=>{
+        if(duration) return turn<=duration?step:0
+        if(on&&/only/i.test(text)) return turn===on?step:0
+        return turn>=(start||on)?step:0
+      })
+    }else if(/received|receiving|performed|performing/i.test(text)){
+      const performed=/perform/i.test(text)
+      const type=text.match(/\b(AGL|STR|TEQ|INT|PHY) Type/i)?.[1]
+      const special=text.match(/(Ki Blast|Unarmed|Physical) Super Attack/i)?.[1]
+      const kind=type||special||(/Super Attack/i.test(text)?'super':'attack')
+      const scope=s.turn===1||/within the turn/i.test(text)?'turn':'phase'
+      const key=[performed?'done':'taken',kind,scope].join(':')
+      const threshold=Number(text.match(/receiving (\d+) attacks/i)?.[1]||1)
+      if(s.efficacy_type===25) add(key,stack)
+      else if(/before receiving/i.test(text)) add(key,n=>n<threshold?step:0)
+      else add(key,n=>n>=threshold?step:0)
+    }
   }
-  return pct
+  return rules
+}
+
+function bossAtkBonus(rules,turn,counts={}){
+  let pct=0,flat=0
+  for(const rule of rules){
+    const value=rule.amount(rule.key==='turn'?turn:counts[rule.key]||0)
+    if(rule.flat) flat+=value
+    else pct+=value
+  }
+  return {pct,flat}
+}
+
+function bossAtkValue(atk,{pct,flat}){
+  return Math.max(0,Math.floor(atk*(100+pct)/100+flat))
+}
+
+function bossAttackGrowth(boss){
+  const rules=bossAtkRules(boss).filter(r=>r.key.startsWith('done:attack:'))
+  return rules.length?count=>rules.reduce((sum,r)=>sum+r.amount(count),0):null
 }
 
 // Schedule enemy actions in four windows: before the first ally and after each ally.
 // A forced super moves to the requested window. Other actions retain their order.
-function schedule(pattern,actions,target){
+function schedule(pattern,actions,target,attackGrowth=null,prior=0){
   const windows=[[],[],[],[]]
   let area=0
   actions.forEach((kind,j)=>{
@@ -87,6 +136,18 @@ function schedule(pattern,actions,target){
       for(let i=0;i<3;i++) windows[window].push([i,kind,i===primary?main:other])
     }else windows[window].push([primary,kind,100])
   })
+  // Count actions in execution order, including dodges. An area hits three allies once.
+  if(attackGrowth){
+    let remaining=0,boost
+    for(const window of windows) for(const hit of window){
+      if(!remaining){
+        boost=attackGrowth(prior++)
+        remaining=hit[1]===3?3:1
+      }
+      hit[2]=hit[2]*(100+boost)/100
+      remaining--
+    }
+  }
   return windows
 }
 
@@ -128,7 +189,7 @@ function withoutSupers(patterns){
   })
 }
 
-function evaluatePatterns(line,normal,special,patterns,target,hp){
+function evaluatePatterns(line,normal,special,patterns,target,hp,attackGrowth=null,prior=0){
   let worst,mean=0,alive=0,withSuper=0,saved=0,n=0
   for(const pattern of patterns){
     const paths=pattern.paths||[Array(pattern.normal).fill(1).concat(Array(pattern.super).fill(2))]
@@ -136,7 +197,7 @@ function evaluatePatterns(line,normal,special,patterns,target,hp){
     for(let trial=0;trial<pattern.samples;trial++){
       const path=paths[trial%paths.length],key=path.join(',')
       if(!schedules.has(key)){
-        const windows=schedule(pattern,path,target)
+        const windows=schedule(pattern,path,target,attackGrowth,prior)
         schedules.set(key,windows)
         const taken=fight(line,windows,normal,special,hp,1,'guaranteed')
         if(!worst||taken>worst.taken){

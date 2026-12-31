@@ -815,6 +815,7 @@ function quickMember(slot,line,i,data){
 }
 
 const quickSettings={turn:1,hpPercent:100,enemyPercent:100,orbs:0}
+let quickBossCounts={}
 function showOpponent(box,boss,add){
   const card=add(box,'article','','opponent')
   const heading=add(card,'div','','opponentTitle')
@@ -898,7 +899,7 @@ function verificationPanel(box,add,data,boss,rows,hp){
     entries.push({unit,slot,r,i,input})
   })
   const exportButton=button(t('Descargar registro de prueba','Download test record'),()=>{
-    const record={boss:boss.name,path:boss.path,phase:boss.phase,turn:data.turn,hp,settings:quickSettings,
+    const record={boss:boss.name,path:boss.path,phase:boss.phase,turn:data.turn,hp,settings:{...quickSettings,bossCounts:quickBossCounts},
       item:data.item,itemDef:data.itemDef,team:teamSlots,rotations:entries.map(({unit,slot,r,i,input})=>({
         rotation:r,position:i+1,id:slot.id,name:unit.card.name,observedDEF:+input.value||null,
         DEF:unit.def,firstHitDef:unit.firstHitDef,postHitDef:unit.postHitDef,afterSuperWithHit:unit.afterHit(0),withExtrasAndHit:unit.afterHit(unit.possible),afterSuper:unit.after(0),withExtras:unit.after(unit.possible),ATK:unit.atk,superATK:unit.power,
@@ -933,7 +934,7 @@ function drawQuick(data,boss,moves){
   const enemies=catalog[data.eventId]?.enemies?.filter(b=>b.path===boss?.path&&b.stage===boss?.stage&&b.phase===boss?.phase).length||1
   data={...data,...quickSettings,noDodge,enemies}
   const hp=Math.ceil(teamSlots.reduce((sum,s)=>sum+member(s).final.HP,0)*data.hpPercent/100)
-  add(box,'h2',t('Supervivencia estimada','Estimated survival')+' · '+fmt(hp)+' HP')
+  add(box,'h2',t('Vida disponible','Available health')+' · '+fmt(hp)+' HP')
   const options=add(box,'div','','pair')
   function choose(parent,key,label,count){
     const select=add(add(parent,'label',label),'select','')
@@ -946,16 +947,64 @@ function drawQuick(data,boss,moves){
       $('#quick-'+key).focus({preventScroll:true})
     }
   }
-  choose(options,'turn',t('Turno','Turn'),30)
+  choose(options,'turn',t('Turno de la fase','Phase turn'),30)
   choose(options,'hpPercent',t('Vida inicial','Starting HP'),100)
   choose(options,'orbs',t('Esferas por carta','Orbs per card'),23)
   if(noDodge) add(box,'p',t('Esquiva anulada','Dodge disabled'),'amber')
   else if(skills.length) add(box,'p',t('Anulación condicional de esquiva sin aplicar','Conditional dodge cancellation excluded'),'amber')
   if(boss?.complexAI) choose(box,'enemyPercent',t('Vida del jefe','Boss HP'),100)
-  const growth=bossGrowth(boss,data.turn)
-  if(growth) add(box,'p',t('ATK del jefe por turno +','Turn-based boss ATK +')+growth+'%','amber')
-  const normal=data.atk*(1+growth/100)
-  const special=Math.max(0,...moves.map(m=>m[1]))*(1+growth/100)
+  const rules=bossAtkRules(boss)
+  const counters={}
+  const phaseKey=[data.eventId,boss.path,boss.phase,boss.resourceId,boss.name].join('/')
+  if(quickBossCounts.phaseKey!==phaseKey||data.turn<quickBossCounts.turn) quickBossCounts={phaseKey}
+  if(quickBossCounts.turn!==data.turn){
+    for(const key of Object.keys(quickBossCounts)){
+      if(key.endsWith(':turn')||key.startsWith('chance:')) delete quickBossCounts[key]
+    }
+    quickBossCounts.turn=data.turn
+  }
+  for(const {key} of rules){
+    if(key==='turn'||key in counters) continue
+    const [direction,kind,scope]=key.split(':')
+    if(direction==='chance'){
+      const input=add(add(options,'label',t('Aumento de ATK aleatorio activo','Random ATK boost active')),'input','')
+      input.type='checkbox'
+      input.checked=!!quickBossCounts[key]
+      counters[key]=Number(input.checked)
+      input.oninput=e=>{
+        e.stopPropagation()
+        quickBossCounts[key]=Number(input.checked)
+        render()
+      }
+      continue
+    }
+    const action={
+      attack:t('Ataques','Attacks'),super:t('Súper','Supers'),
+      'Ki Blast':t('Súper de ráfaga de Ki','Ki Blast supers'),
+      Physical:t('Súper físicos','Physical supers'),Unarmed:t('Súper sin armas','Unarmed supers')
+    }[kind]||t('Ataques ','Attacks ')+kind
+    const label=action+(direction==='done'?t(' del jefe',' by boss'):t(' al jefe',' on boss'))+
+      (scope==='turn'?t(' este turno',' this turn'):t(' en esta fase',' this phase'))
+    const input=add(add(options,'label',label),'input','')
+    input.type='number'
+    input.min=0
+    input.step=1
+    input.value=counters[key]=quickBossCounts[key]||0
+    input.oninput=e=>e.stopPropagation()
+    input.onchange=e=>{
+      e.stopPropagation()
+      quickBossCounts[key]=Math.max(0,Math.floor(input.valueAsNumber||0))
+      render()
+    }
+  }
+  const bonus=bossAtkBonus(rules,data.turn,counters)
+  if(rules.length){
+    const summary=t('ATK del jefe ','Boss ATK ')+(bonus.pct>=0?'+':'')+bonus.pct+'%'+(bonus.flat?' +'+fmt(bonus.flat):'')
+    add(box,'p',summary+(rules.some(r=>/^(done|taken):/.test(r.key))?t(' · Cuenta solo los ataques anteriores al golpe que quieres comprobar.',' · Count only attacks before the hit being checked.'):' '),'amber')
+  }
+  const normal=bossAtkValue(data.atk,bonus)
+  const baseSuper=Math.max(0,...moves.map(m=>m[1]))
+  const special=baseSuper?bossAtkValue(baseSuper,bonus):0
   let patterns=enemyPatterns(boss,data.turn,data.enemyPercent)
   const sequence=patterns[0]?.actions
   const missing=!patterns.length
@@ -979,6 +1028,12 @@ function drawQuick(data,boss,moves){
     }
     if(patterns.some(p=>p.areas.length)) add(box,'p',t('Cada ataque de área golpea a los tres. El objetivo principal depende del momento del golpe.','Each area attack hits all three. The main target depends on attack timing.'))
   }else add(box,'p',t('Faltan datos de golpes o ATK. Elige otro jefe para comparar.','Missing hit count or ATK. Pick another boss to compare.'),'amber')
+  if(ready){
+    const legend=add(box,'p','')
+    add(legend,'b',t('Rojo: KO de un golpe. ','Red: one-hit KO. '),'red')
+    legend.append(t('Antes → después de atacar. Sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','Before → after attacking. No prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
+    if(supers) legend.append(t(' En los slots 2 y 3 el daño de súper es posterior al ataque.',' In slots 2 and 3, super damage is shown after attacking.'))
+  }
   const damageLabel=n=>n===132?'9–132':fmt(n)
   const comparisons=[]
   for(const [r,positions] of [[1,[0,1,4]],[2,[2,3,5]]]){
@@ -1032,21 +1087,27 @@ function drawQuick(data,boss,moves){
       defenseRows(tile,unit)
       if(ready){
         const hits=add(tile,'div','','normalHits')
-        add(hits,'small',t('Daño normal','Normal damage'))
-        const damage=(atk,post)=>damageLabel(unit.normalHit(atk,post))
-        const beforeAfter=atk=>damage(atk,false)+' → '+damage(atk,true)
-        add(hits,'strong',beforeAfter(normal))
-        if(supers){
-          add(hits,'small',t('Daño de súper','Super damage'))
-          add(hits,'strong',i===0?beforeAfter(special):damage(special,true))
+        function damageRow(label,atk,showBefore){
+          add(hits,'small',label)
+          const row=add(hits,'strong','')
+          const value=post=>{
+            const n=unit.normalHit(atk,post)
+            const lethal=(n===132?9:n)>=hp
+            const amount=add(row,'span',damageLabel(n),lethal?'red':'')
+            if(lethal) amount.title=t('KO de un golpe','One-hit KO')
+          }
+          if(showBefore){
+            value(false)
+            row.append(' → ')
+          }
+          value(true)
         }
+        damageRow(t('Daño normal','Normal damage'),normal,true)
+        if(supers) damageRow(t('Daño de súper','Super damage'),special,i===0)
       }
       add(tile,'small','DR '+unit.dr+'%'+(unit.guard?' · 🛡':''))
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
-    if(ready) add(box,'p',t('La flecha indica el daño antes → después de lanzar tu súper. ','The arrow shows damage before → after your super. ')+
-      (supers?t('En los slots 2 y 3 solo se muestra el daño del súper enemigo después de atacar. ','Slots 2 and 3 show enemy super damage only after attacking. '):'')+
-      t('Sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','No prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
     if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
     add(box,'p',t('Enlaces al nivel 10. Los extras muestran el máximo posible. Pulsa dos retratos para intercambiarlos.','Level 10 links. Extras show the possible maximum. Tap two portraits to swap.'))
     const change=add(box,'details','')
@@ -1063,32 +1124,6 @@ function drawQuick(data,boss,moves){
         saveTeam()
       }
     })
-    if(ready){
-      add(box,'h4',t('¿Sobrevive el equipo al turno?','Does the team survive the turn?'))
-      add(box,'p',t('Cada porcentaje cuenta los turnos que terminan con vida. La posición indica a quién va dirigido el súper enemigo, no la probabilidad de que lo reciba.','Each percentage counts turns ending with HP left. The slot is the assumed enemy super target, not its likelihood.'))
-      const scenarios=supers?[-1,0,1,2]:[-1]
-      for(const i of scenarios){
-        const sample=i<0?withoutSupers(patterns):patterns.filter(p=>p.super)
-        const result=evaluatePatterns(line,normal,special,sample,Math.max(i,0),hp)
-        const {taken,best,probability,mean,pattern,trace}=result
-        const title=i<0?t('Sin súper enemigo','No enemy super'):t('Súper a ','Super on ')+(i+1)+' · '+localName(line[i].card.name)
-        const row=add(box,'div','','slot outcome')
-        add(row,'strong',title+' · '+ +(probability*100).toFixed(1)+'%'+t(' de supervivencia',' survival'),probability===1?'green':probability?'amber':'red')
-        if(i<0&&supers) add(row,'p',t('Referencia sin los súper del rival. Se mantienen los normales y los ataques de área.','Reference excluding enemy supers. Normal and area attacks stay in place.'))
-        add(row,'p',result.alive+t(' de ',' of ')+result.trials+t(' turnos superados · HP perdidos de media ',' turns survived · Average HP lost ')+fmt(mean))
-        if(sample.length>1) add(row,'p',t('Peor reparto observado · ','Worst observed pattern · ')+counts(pattern))
-        add(row,'p',t('Sin esquivar · ','Without dodge · ')+(taken<hp?fmt(hp-taken)+t(' HP restantes',' HP left'):t('KO · 0 HP restantes','KO · 0 HP left'))+
-          (best<taken&&best<hp?t(' · Con extras posibles ',' · With possible extras ')+fmt(hp-best)+' HP':''))
-        const log=add(row,'details','')
-        add(log,'summary',t('Ver turno sin esquivas hasta el KO o fin del turno','View turn without dodges until KO or turn end'))
-        for(const entry of trace){
-          const action=[t('Ataca','Attacks'),'Normal',t('Súper','Super'),t('Área','Area')][entry.kind]
-          add(log,'p',(entry.i+1)+' · '+localName(line[entry.i].card.name)+' · '+action+' · DEF '+fmt(entry.def)+
-            (entry.kind?' · −'+damageLabel(entry.damage)+' → '+fmt(entry.hp)+' HP':' · +'+entry.extras+' SA'))
-          if(!entry.hp) break
-        }
-      }
-    }
     line.forEach((u,i)=>{
       const detail=add(box,'details','')
       add(detail,'summary',(i+1)+' · '+u.card.name+' · '+u.active.length+t(' enlaces',' links')+' · DEF '+fmt(u.def)+' → '+fmt(u.after(0))+' → '+fmt(u.after(u.possible)))

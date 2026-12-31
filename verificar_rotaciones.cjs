@@ -26,6 +26,15 @@ const defenders=line.map(()=>({
   evasion:()=>0,combo:()=>({attacks:1,extras:0})
 }))
 const trace=[]
+const friezaGrowth=bossAttackGrowth({skills:[localSkills[538800]]})
+assert.equal(friezaGrowth(0),0)
+assert.equal(friezaGrowth(25),100)
+const friezaHits=schedule({},[1,1,1,1,1,1,2,1,1],2,friezaGrowth).flat()
+assert.equal(friezaHits[6][2],130)
+assert.equal(friezaHits[7][2],135)
+assert.equal(schedule({areas:[[100,40]]},[3,1],0,friezaGrowth,1).flat().map(x=>x[2]).join(),'105,42,42,110')
+const gohanHit=atk=>damage({atk,type:'INT',side:'EXTREME',dr:68,guard:true,def:339196*6.5},'INT','SUPER')
+assert.ok(Math.abs(gohanHit(7500000*friezaHits[6][2]/100)-164333)<=1)
 const windows=schedule({areas:[[100,40]]},[3,1],0)
 assert.equal(fight(defenders,windows,100,200,1000,1,'guaranteed',trace),270)
 assert.equal(trace.filter(x=>x.kind).map(x=>x.damage).join(),'100,40,40,90')
@@ -41,8 +50,38 @@ assert.equal(evaluatePatterns(defenders,10,200,noSuper,0,100).alive,4)
 const ko=[]
 assert.equal(fight(defenders,schedule({},[1,1,1],0),100,200,50,1,'guaranteed',ko),100)
 assert.equal(ko.length,1)
-assert.equal(bossGrowth({skills:[{name:'ATK Boost',probability:100,efficacy_type:25,
-  description:'ATK +20% with each turn passed',eff_value1:20,eff_value2:60}]},9),60)
+const atkBonus=(id,turn=1,counts={})=>bossAtkBonus(bossAtkRules({skills:[localSkills[id]]}),turn,counts)
+assert.equal(atkBonus(36880,1).pct,0)
+assert.equal(atkBonus(36880,15).pct,30)
+assert.equal(atkBonus(42440,3).pct,-40)
+assert.equal(atkBonus(504430,3).pct,0)
+assert.equal(atkBonus(504430,4).pct,10)
+assert.equal(atkBonus(535600,2).pct,50)
+assert.equal(atkBonus(535600,3).pct,0)
+assert.equal(atkBonus(535520,2).pct,50)
+assert.equal(atkBonus(537200,2).pct,0)
+assert.equal(atkBonus(538800,1,{'done:attack:phase':6}).pct,30)
+assert.equal(atkBonus(513070,2,{'taken:attack:phase':8}).pct,0)
+assert.equal(atkBonus(513070,2,{'taken:attack:turn':5}).pct,120)
+assert.equal(atkBonus(538040,2,{'taken:attack:phase':4}).pct,0)
+assert.equal(atkBonus(538040,2,{'taken:attack:phase':5}).pct,20)
+assert.equal(atkBonus(527040,1,{'taken:attack:phase':5}).pct,0)
+assert.equal(atkBonus(535740,1,{'done:super:turn':1}).pct,50)
+assert.equal(atkBonus(535740,1,{'done:attack:turn':1}).pct,0)
+assert.equal(atkBonus(506710,3,{'done:super:phase':4}).pct,20)
+assert.equal(atkBonus(46680,1,{'taken:Ki Blast:phase':2}).pct,60)
+assert.equal(atkBonus(513850,1,{'taken:attack:phase':3}).flat,200000000)
+assert.equal(atkBonus(534340,1,{'chance:534340':1}).pct,210)
+assert.equal(atkBonus(534340).pct,0)
+assert.equal(atkBonus(46230,4).pct,0)
+for(const skill of Object.values(localSkills)){
+  if(![23,25].includes(skill.efficacy_type)||![1,4].includes(skill.target_type)||
+     !/ATK/.test(skill.description)||!/turn|receiving|received|perform/i.test(skill.description)) continue
+  const rules=bossAtkRules({skills:[skill]})
+  assert.equal(rules.length,1,'ATK skill '+skill.id)
+  const bonus=bossAtkBonus(rules,10,{[rules[0].key]:10})
+  assert.ok(Number.isFinite(bossAtkValue(1000000,bonus)))
+}
 const piccolo={...line[0],id:1005581}
 const ctx={turn:1,hpPercent:100,orbs:3,enemies:1,side:'EXTREME',type:'STR'}
 const teamWithSupport=[piccolo,...line.slice(1)]
