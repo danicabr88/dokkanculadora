@@ -1,6 +1,6 @@
 # Auditoría de efectos de las rotaciones
 
-1427 cartas y 560 versiones EZA seleccionables. Copia `62dae341c78a`.
+1427 cartas y 560 versiones EZA seleccionables. Copia `6facc3cf1b2d`.
 
 [Consultar por personaje](auditoria.html)
 

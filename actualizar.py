@@ -46,6 +46,8 @@ def download(path, url, renew=False):
                         raise ValueError('PNG')
                 elif not json.loads(content):
                     raise ValueError('vacío')
+                elif path.parent.name == 'formas' and str(json.loads(content)[0]['id']) != path.stem:
+                    raise ValueError('ID de forma incorrecto')
                 elif path.parent.name == 'etapas':
                     content = compact(battles(json.loads(content)[0]))
                 save(path, content)
@@ -90,15 +92,20 @@ def profile(i):
     api(f'estadisticas/{i}', f'card-stats-with-hp?p_card_id={i}')
 
 
-def update_forms():
+def update_forms(changed=()):
     forms = {}
+    renew = set()
     for path in (data/'fichas').glob('*.json'):
         for card in read(path):
-            forms.update(zip(card.get('transformation_ids') or [], card.get('transformation_names') or []))
+            names = card.get('transformation_names') or []
+            for n, key in enumerate(card.get('transformation_ids') or []):
+                forms[key] = names[n] if n < len(names) else None
+                if card['id'] in changed:
+                    renew.add(key)
     def fetch(i):
-        rows = api(f'formas/{i}', f'card?code={i}')
+        rows = api(f'formas/{i}', f'card?code={i}', i in renew)
         if rows and rows[0]['id'] == i:
-            picture((str(i)[:-1]+'0', forms[i]))
+            picture((str(i)[:-1]+'0', forms[i] or rows[0]['name']))
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(fetch, sorted(forms, reverse=True)))
 
@@ -243,9 +250,9 @@ def run():
             if n % 500 == 0:
                 print('etapas', n, len(errors), flush=True)
         versions = {str(i): c.get('open_at_update') for i,c in cards.items()}
+        changed = {i for i in cards if str(i) in previous and previous[str(i)] != versions[str(i)]}
         def update_card(i):
-            changed = str(i) in previous and previous[str(i)] != versions[str(i)]
-            if changed:
+            if i in changed:
                 api(f'fichas/{i}', f'card?code={i}', True)
                 api(f'estadisticas/{i}', f'card-stats-with-hp?p_card_id={i}', True)
             else:
@@ -267,6 +274,7 @@ def run():
                 limited.remove('api/card')
                 pending = [i for i in cards if not (data/f'fichas/{i}.json').exists()]
                 list(profiles.map(profile, pending))
+        update_forms(changed)
         if not any(url.startswith(('api/card',)) for url,_ in errors):
             save(data/'versiones.json', compact(versions))
         list(banners)
@@ -277,7 +285,6 @@ def run():
 if __name__ == '__main__':
     from generar import generate
     run()
-    update_forms()
     enrich()
     save(data/'pendientes.json', compact(errors))
     generate()
