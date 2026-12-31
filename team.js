@@ -722,9 +722,9 @@ function quickMember(slot,line,i,data){
       const roll=p=>policy==='sample'?random()*100<p:policy==='possible'?p>0:p===100
       if(roll(chance)){attacks++;if(roll(sa)) extras++}
     }
-    if(aa&&(policy==='possible'||(policy==='sample'&&random()<1-(1-aa/50)**attacks))){
+    if(aa&&(policy==='possible'||(policy==='guaranteed'&&aa===50)||(policy==='sample'&&random()<1-(1-aa/50)**attacks))){
       attacks++
-      if(policy==='possible'||random()<0.5) extras++
+      if(policy==='possible'||(policy==='sample'&&random()<0.5)) extras++
     }
     return {extras,attacks}
   }
@@ -812,6 +812,13 @@ function quickMember(slot,line,i,data){
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
     sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
+}
+
+function attackRange(unit){
+  const min=unit.combo(null,'guaranteed').attacks
+  const max=unit.combo(null,'possible').attacks
+  if(min===max) return min===1?t('1 ataque','1 attack'):min+t(' ataques',' attacks')
+  return t(min+' a '+max+' ataques',min+'–'+max+' attacks')
 }
 
 const quickSettings={turn:1,hpPercent:100,enemyPercent:100,orbs:0}
@@ -1085,6 +1092,7 @@ function drawQuick(data,boss,moves){
       tile.append(selectSlot)
       add(tile,'small',unit.active.length+(unit.active.length===1?t(' enlace',' link'):t(' enlaces',' links')))
       defenseRows(tile,unit)
+      add(tile,'b',attackRange(unit),'defStageTitle')
       if(ready){
         const hits=add(tile,'div','','normalHits')
         function damageRow(label,atk,showBefore){
@@ -1109,7 +1117,7 @@ function drawQuick(data,boss,moves){
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
     if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
-    add(box,'p',t('Enlaces al nivel 10. Los extras muestran el máximo posible. Pulsa dos retratos para intercambiarlos.','Level 10 links. Extras show the possible maximum. Tap two portraits to swap.'))
+    add(box,'p',t('Ataques estimados: normales y súper, incluidos los adicionales. La DEF con extras supone el máximo de súper. Enlaces al nivel 10. Pulsa dos retratos para intercambiarlos.','Estimated attacks include normals, supers and additional attacks. DEF with extras assumes the maximum number of supers. Level 10 links. Tap two portraits to swap.'))
     const change=add(box,'details','')
     add(change,'summary',t('Cambiar cartas o usar la reserva','Change cards or use reserve'))
     line.forEach((unit,i)=>{

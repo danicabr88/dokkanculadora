@@ -123,6 +123,15 @@ for(const [seza,pct] of [[false,180],[true,300]]){
 }
 const bardock={id:1034901,potential:79,eza:false}
 const b=quickMember(bardock,[bardock,line[1],line[2]],0,{...ctx,turn:1,age:1})
+const t=es=>es
+const fixed=n=>({combo:()=>({attacks:n})})
+assert.equal(attackRange(fixed(1)),'1 ataque')
+assert.equal(attackRange(fixed(2)),'2 ataques')
+assert.equal(attackRange({combo:(_,policy)=>({attacks:policy==='possible'?5:1})}),'1 a 5 ataques')
+const withAA=aa=>quickMember({...bardock,aa},[bardock,line[1],line[2]],0,{...ctx,turn:1,age:1})
+assert.equal(withAA(1).combo(null,'possible').attacks,b.combo(null,'possible').attacks+1)
+assert.equal(withAA(50).combo(null,'guaranteed').attacks,b.combo(null,'guaranteed').attacks+1)
+assert.equal(withAA(50).combo(null,'guaranteed').extras,b.combo(null,'guaranteed').extras)
 assert.ok(b.defense({received:0,evaded:0,attacks:0},true)>b.def)
 // Beerus normal against STR Bardock with guard and 50% damage reduction.
 const normalBeerus=def=>loss({type:'STR',side:'SUPER',player:'STR',group:'SUPER',guard:true,dr:50,def,off:0,res:0},5200000)
@@ -146,6 +155,10 @@ for(const profile of team){
       assert.ok(Number.isFinite(n)&&n>=0,slot.id+' '+n)
     }
     assert.ok(unit.possible>=unit.guaranteed)
+    const min=unit.combo(null,'guaranteed').attacks
+    const max=unit.combo(null,'possible').attacks
+    const sampled=unit.combo(randomStream(57),'sample').attacks
+    assert.ok(1<=min&&min<=sampled&&sampled<=max&&max>=1+unit.possible)
     const log=[]
     const total=fight([unit,unit,unit],schedule({areas:[[100,40]]},[1,3,1,2],2),100000,500000,1e9,57,'sample',log)
     assert.ok(Number.isFinite(total)&&total>=0&&log.length>0,slot.id+' damage')
