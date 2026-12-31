@@ -804,11 +804,11 @@ function quickMember(slot,line,i,data){
   const afterHit=n=>defense({...afterState(n),received:1,guarded:hit.guarded})
   const firstHitDef=defense(before,true),postHitDef=defense(hit)
   const hitChangesDef=firstHitDef!==def||postHitDef!==def||afterHit(0)!==after(0)||afterHit(possible)!==after(possible)
-  function incomingDamage(atk,afterSuper){
+  function normalHit(atk,afterSuper){
     const state=afterSuper?afterState(0):before
     return receive(atk,state,defense(state,true))
   }
-  return {incomingDamage,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
+  return {normalHit,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
     sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
@@ -1033,7 +1033,7 @@ function drawQuick(data,boss,moves){
       if(ready){
         const hits=add(tile,'div','','normalHits')
         add(hits,'small',t('Daño normal','Normal damage'))
-        const damage=(atk,post)=>damageLabel(unit.incomingDamage(atk,post))
+        const damage=(atk,post)=>damageLabel(unit.normalHit(atk,post))
         const beforeAfter=atk=>damage(atk,false)+' → '+damage(atk,true)
         add(hits,'strong',beforeAfter(normal))
         if(supers){
