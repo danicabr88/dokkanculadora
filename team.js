@@ -804,11 +804,11 @@ function quickMember(slot,line,i,data){
   const afterHit=n=>defense({...afterState(n),received:1,guarded:hit.guarded})
   const firstHitDef=defense(before,true),postHitDef=defense(hit)
   const hitChangesDef=firstHitDef!==def||postHitDef!==def||afterHit(0)!==after(0)||afterHit(possible)!==after(possible)
-  function normalHit(atk,afterSuper){
+  function incomingDamage(atk,afterSuper){
     const state=afterSuper?afterState(0):before
     return receive(atk,state,defense(state,true))
   }
-  return {normalHit,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
+  return {incomingDamage,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
     sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
@@ -1033,12 +1033,20 @@ function drawQuick(data,boss,moves){
       if(ready){
         const hits=add(tile,'div','','normalHits')
         add(hits,'small',t('Daño normal','Normal damage'))
-        add(hits,'strong',damageLabel(unit.normalHit(normal,false))+' → '+damageLabel(unit.normalHit(normal,true)))
+        const damage=(atk,post)=>damageLabel(unit.incomingDamage(atk,post))
+        const beforeAfter=atk=>damage(atk,false)+' → '+damage(atk,true)
+        add(hits,'strong',beforeAfter(normal))
+        if(supers){
+          add(hits,'small',t('Daño de súper','Super damage'))
+          add(hits,'strong',i===0?beforeAfter(special):damage(special,true))
+        }
       }
       add(tile,'small','DR '+unit.dr+'%'+(unit.guard?' · 🛡':''))
       add(tile,'small',t('Esquiva ','Dodge ')+unit.dodge+'%')
     })
-    if(ready) add(box,'p',t('Daño normal por personaje antes → después de su súper, sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','Normal damage per character before → after their super, without prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
+    if(ready) add(box,'p',t('La flecha indica el daño antes → después de lanzar tu súper. ','The arrow shows damage before → after your super. ')+
+      (supers?t('En los slots 2 y 3 solo se muestra el daño del súper enemigo después de atacar. ','Slots 2 and 3 show enemy super damage only after attacking. '):'')+
+      t('Sin golpes previos, esquiva ni crítico enemigo. 9–132 indica daño mínimo.','No prior hits, dodge or enemy critical hits. 9–132 means minimum damage.'))
     if(line.some(u=>u.hitChangesDef)) add(box,'p',t('Con 1 golpe supone que el personaje recibe un ataque antes de lanzar su súper. Una esquiva no cuenta.','With 1 hit assumes the character takes a hit before performing a super. Dodging does not count.'))
     add(box,'p',t('Enlaces al nivel 10. Los extras muestran el máximo posible. Pulsa dos retratos para intercambiarlos.','Level 10 links. Extras show the possible maximum. Tap two portraits to swap.'))
     const change=add(box,'details','')
