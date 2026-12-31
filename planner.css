@@ -103,7 +103,10 @@ label,.pair>*{min-width:0}
 .defStages .defHit b{color:#7de3c4}
 .defStageTitle{border-top:1px solid #29415e;padding-top:5px;font-weight:700}
 .rotationTile .defStages{margin-bottom:auto;padding:3px 0}
-.attackRange b{display:block;color:#62e1c4;font-size:1.15em}
+.attackRange b{display:block;width:100%;padding:0;background:none;color:#62e1c4;text-align:center;font:700 1.15em/1.45 system-ui}
+#quick .skillToggle{display:flex;align-items:center;gap:8px;margin:8px 0}
+#quick .skillToggle input{width:20px;height:20px;flex:none;accent-color:#62e1c4}
+#quick .skillInfo{font-size:.9em;color:#bbd1ea;margin:4px 0 10px}
 details>.defStages{background:#091324;border-radius:10px;padding:10px}
 .normalHits{border-top:1px solid #29415e;padding-top:5px}
 .normalHits strong{display:block;white-space:normal;overflow-wrap:normal;font-variant-numeric:tabular-nums}

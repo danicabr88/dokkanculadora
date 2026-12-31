@@ -99,6 +99,29 @@ def combat(card, suffix):
     return out
 
 
+def build_profile(card, stats=None, partial=False):
+    profile = dict(card=pick(card, 'id name subname element resource_id category_ids category_names leader_skill '
+        'eza_leader_skill passive_skill_description eza_passive_skill_description '
+        'active_skill_name active_skill_effect active_skill_condition active_skill_turn '
+        'standby_skill_name standby_skill_effect standby_skill_condition finish_skill_names finish_skill_effects '
+        'dokkan_field_id dokkan_field_name dokkan_field_description transformation_ids special_descriptions special_descriptions_eza'), stats=stats,
+        partial=partial, combat=combat(card, ''), awakened=combat(card, '_eza'),
+        **(dict(intermediate=combat(dict(card, passive_skills_rows_eza=card['passive_skills_rows_eza_pre']), '_eza'),
+                intermediatePassive=card.get('eza_passive_skill_description_pre'),
+                intermediateLeader=card.get('eza_leader_skill_pre'))
+           if (card.get('rarity'), card.get('step')) in ((4, 8), (5, 4))
+           and card.get('passive_skills_rows_eza_pre') else {}),
+        kiMax=card.get('eball_mod_max'),
+        links=[[card[f'link_skill_name_{n}'], card.get(f'link_skill_description_10_{n}') or '']
+               for n in range(1,8) if card.get(f'link_skill_name_{n}')])
+    profile['activeEffects'] = [
+        [r['efficacy_type'], r['target_type'], r['eff_val1'], r['calc_option'],
+         [[t['target_value_type'], t['target_value']] for t in card.get('active_skill_sub_target_types') or []
+          if t['sub_target_type_set_id']==r['sub_target_type_set_id']]]
+        for r in card.get('active_skills_rows') or []]
+    return profile
+
+
 def generate():
     ai = defaultdict(list)
     for r in read(data/'ia.json', []):
@@ -210,18 +233,15 @@ def generate():
         if partial:
             gaps['fichas'].append(i)
             card = [cards[i]]
-        profiles[i] = dict(card=pick(card[0], 'id name subname element resource_id category_ids category_names leader_skill '
-            'eza_leader_skill passive_skill_description eza_passive_skill_description '
-            'active_skill_effect special_descriptions special_descriptions_eza'), stats=stats[0],
-            partial=partial, combat=combat(card[0], ''), awakened=combat(card[0], '_eza'),
-            **(dict(intermediate=combat(dict(card[0], passive_skills_rows_eza=card[0]['passive_skills_rows_eza_pre']), '_eza'),
-                    intermediatePassive=card[0].get('eza_passive_skill_description_pre'),
-                    intermediateLeader=card[0].get('eza_leader_skill_pre'))
-               if (card[0].get('rarity'), card[0].get('step')) in ((4, 8), (5, 4))
-               and card[0].get('passive_skills_rows_eza_pre') else {}),
-            kiMax=card[0].get('eball_mod_max'),
-            links=[[card[0][f'link_skill_name_{n}'], card[0].get(f'link_skill_description_10_{n}') or '']
-                   for n in range(1,8) if card[0].get(f'link_skill_name_{n}')])
+        profiles[i] = build_profile(card[0], stats[0], partial)
+    forms = {}
+    for profile in profiles.values():
+        for key in profile['card'].get('transformation_ids') or []:
+            rows = read(data/f'formas/{key}.json')
+            if rows and rows[0]['id'] == key:
+                forms[key] = build_profile(rows[0])
+            else:
+                gaps['formas'].append(key)
     for c in [*cards.values(), *enemies.values()]:
         resource = str(c.get('resource_id') or c['id'])[:-1]+'0'
         if resource not in portraits:
@@ -232,7 +252,7 @@ def generate():
         localDomains=domains, localAI={key:[[r['action_type'],r['next_ai_type'],r['max_num_per_turn'],
             r['hp_rate_begin'],r['hp_rate_end'],r['weight'],r['atk_rate_1'],r['atk_rate_2'],
             r['min_interval'],r['max_number']] for r in rows] for key,rows in ai.items()})))
-    digest.update(script('datos/personajes.js', dict(localProfiles=profiles)))
+    digest.update(script('datos/personajes.js', dict(localProfiles=profiles, localForms=forms)))
     save(data/'faltantes.json', compact({k:sorted(set(v)) for k,v in gaps.items() if v}))
     print(len(events), 'eventos,', sum(len(b['enemies']) for b in bosses.values()),
           'enemigos,', len(profiles), 'fichas,', len(banners), 'banners,', len(portraits), 'retratos')

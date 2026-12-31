@@ -170,6 +170,81 @@ for(const profile of team){
   }
 }
 assert.equal(versions,team.length+team.filter(hasEza).length+team.filter(v=>v.intermediate).length)
+// Every selectable form must resolve to its own profile, with the original investment.
+const checkedForms=new Set()
+for(const profile of team){
+  for(const form of profile.card.transformation_ids||[]){
+    const slot={id:profile.card.id,form,potential:55,eza:false,formTurn:3}
+    assert.equal(combatProfile(slot)?.card.id,form)
+    const result=quickMember(slot,[slot,piccolo,line[2]],0,{...ctx,turn:5})
+    assert.equal(result.card.id,form)
+    assert.ok(Number.isFinite(result.def)&&Number.isFinite(result.after(0)))
+    checkedForms.add(form)
+  }
+}
+assert.equal(checkedForms.size,Object.keys(localForms).length)
+const youth={id:1034961,potential:55,form:4034971}
+const gohanDef=()=>quickMember(youth,[youth,piccolo,line[2]],0,ctx).def
+const baseDef=gohanDef()
+youth.activeSkill=true
+assert.ok(Math.abs(gohanDef()-baseDef*2)<=1)
+const support={id:1028721,potential:55,activeSkill:true}
+assert.equal(activeBonuses(support,[support,piccolo]).DEF,25)
+assert.equal(activeBonuses(piccolo,[support,piccolo]).DEF,15)
+const guard={id:1022221,potential:55,activeSkill:true}
+assert.equal(activeBonuses(guard,[guard,piccolo]).guard,true)
+assert.equal(activeBonuses(piccolo,[guard,piccolo]).DEF,20)
+assert.equal(fieldBonus(6,'SUPER',['Realm of Gods']).ATK,30)
+assert.equal(fieldBonus(6,'EXTREME',['Realm of Gods']).ATK,0)
+assert.equal(fieldBonus(8,'SUPER',['Transformation Boost','Power Absorption','Majin Buu Saga']).DEF,30)
+assert.equal(fieldBonus(7,'SUPER',['Movie Heroes']).received,25)
+assert.equal(fieldBonus(12,'EXTREME',['Planetary Destruction']).DEF,0)
+assert.equal(rotationEffects([guard],{},1,85).hpPercent,100)
+assert.equal(rotationEffects([{id:1023981,activeSkill:true}],{},1,80).hpPercent,62)
+const jiren={id:1019911,activeSkill:true}
+assert.equal(rotationEffects([jiren],{},1,100).reduction,30)
+assert.equal(rotationEffects([jiren],{skills:[localSkills[600103]]},1,100).reduction,0)
+const changing={id:1034031,form:4034041,formBonus:true}
+assert.equal(activeBonuses(changing,[changing]).DEF,100)
+const localName=name=>name
+const document={getElementById:()=>null}
+class Option{constructor(name,value){this.value=value}}
+const saved=saveTeam
+saveTeam=()=>{}
+function controls(slot){
+  const nodes=[]
+  formControls({},()=>{
+    const el={add(){},append(){}}
+    nodes.push(el)
+    return el
+  },slot,1,0,3)
+  return key=>nodes.find(n=>n.id==='manual-1-0-'+key)
+}
+const chooseForm=(slot,id)=>{
+  const select=controls(slot)('form')
+  select.value=id
+  select.onchange({stopPropagation(){}})
+}
+const enable=(slot,key)=>{
+  const box=controls(slot)(key)
+  box.checked=true
+  box.onchange({stopPropagation(){}})
+}
+chooseForm(youth,0)
+assert.equal(combatProfile(youth).card.id,1034961)
+assert.ok(!youth.activeSkill)
+chooseForm(youth,4034971)
+assert.equal(gohanDef(),baseDef)
+enable(youth,'activeSkill')
+assert.equal(gohanDef(),2*baseDef)
+const original=teamSlots
+teamSlots=[{id:1027221},{id:1029051}]
+enable(teamSlots[0],'field')
+enable(teamSlots[1],'field')
+assert.ok(!teamSlots[0].field)
+assert.equal(activeField().dokkan_field_id,6)
+teamSlots=original
+saveTeam=saved
 const raditz=localBosses['1778'].enemies[0]
 const [pattern]=enemyPatterns(raditz,1,100)
 assert.equal(pattern.normal,4)

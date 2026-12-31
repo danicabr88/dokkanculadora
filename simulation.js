@@ -3,9 +3,132 @@ function randomStream(seed){
   return ()=>((seed=seed*16807%2147483647)/2147483647)
 }
 
+function combatProfile(slot){
+  const base=localProfiles[slot.id]
+  return base?.card.transformation_ids?.includes(slot.form)&&localForms[slot.form]||base
+}
+
+// Domains are unique on the battlefield. Categories joined by "or" count once.
+function fieldBonus(id,side,categories=[]){
+  const has=(...names)=>names.some(n=>categories?.includes(n))
+  const isSuper=side==='SUPER',extreme=side==='EXTREME'
+  let ATK=0,DEF=0,received=0,cancelLock=false
+  const both=n=>{ATK+=n;DEF+=n}
+  switch(id){
+    case 1: if(isSuper&&has('Future Saga')) both(10); break
+    case 2: if(isSuper) received=30; break
+    case 3: if(extreme) received=30; break
+    case 4: if(has('Super Bosses')) both(extreme?20:10); break
+    case 5:
+      if(extreme) both(has('Exploding Rage','Movie Bosses')?20:10)
+      if(isSuper) received=10
+      break
+    case 6:
+      if(isSuper){both(15);if(has('Realm of Gods')) ATK+=15;cancelLock=true}
+      break
+    case 7:
+      if(has('Uncontrollable Power')) both(15)
+      if(isSuper) received=has('Movie Heroes')?25:15
+      break
+    case 8:
+      if(has('Power Absorption','Transformation Boost')) both(15)
+      if(has('Majin Buu Saga')) both(15)
+      break
+    case 9:
+      if(has('Demonic Power')) both(15)
+      if(isSuper) received=has('Earth-Bred Fighters')?25:10
+      break
+    case 10:
+      if(has('Tournament Participants')) both(15)
+      if(has('Androids','Androids/Cell Saga')) both(15)
+      break
+    case 11:
+      if(has('Inhuman Deeds','Power Absorption','GT Bosses')) ATK+=25
+      if(isSuper) received=has('Earth-Protecting Heroes','Fused Fighters','GT Heroes')?30:20
+      break
+    case 12:
+      if(has('Space-Traveling Warriors','Terrifying Conquerors')) both(has('Planetary Destruction')?25:15)
+      if(isSuper) received=10
+      break
+    case 13: if(has('Movie Bosses')) ATK+=60; break
+    case 14: if(has('Storied Figures')) both(30); break
+  }
+  return {ATK,DEF,received,cancelLock}
+}
+
+function activeField(){
+  const owner=teamSlots.find(s=>s.field&&localProfiles[s.id]?.card.dokkan_field_id)
+  return owner&&localProfiles[owner.id].card
+}
+
+function rotationEffects(line,boss,turn,hpPercent){
+  const immune=(boss.skills||[]).some(s=>s.efficacy_type===13&&(s.eff_value1&1)&&
+    s.probability===100&&!s.causality_conditions&&(s.turn<=0||turn<=s.turn))
+  let reduction=0
+  for(const slot of line){
+    if(!slot.activeSkill) continue
+    for(const [kind,target,value,calc] of combatProfile(slot).activeEffects){
+      if(kind===4&&calc===2) hpPercent=Math.min(100,Math.max(0,hpPercent+value))
+      if(kind===1&&[3,4].includes(target)&&calc===3) reduction+=value
+    }
+  }
+  return {hpPercent,reduction:immune?0:Math.min(reduction,100),blocked:immune&&reduction>0}
+}
+
+function formActivation(slot){
+  if(!slot.form) return null
+  return [localProfiles[slot.id],...(localProfiles[slot.id].card.transformation_ids||[]).map(id=>localForms[id])]
+    .find(p=>p?.activeEffects.some(([kind,,id])=>[79,103].includes(kind)&&id===slot.form))
+}
+
+function activeBonuses(slot,line){
+  const card=combatProfile(slot).card
+  const side=card.element>=20?'EXTREME':'SUPER'
+  const field=activeField()
+  const result=fieldBonus(field?.dokkan_field_id,side,card.category_names)
+  const sources=[]
+  if(result.ATK||result.DEF) sources.push({name:field.dokkan_field_name,stats:{ATK:result.ATK,DEF:result.DEF}})
+  if(slot.formBonus){
+    const from=formActivation(slot)
+    if(from){
+      const stats={ATK:0,DEF:0}
+      for(const [kind,target,value,calc] of from.activeEffects){
+        if(target===1&&[1,2].includes(kind)) applyBonus(stats,kind,calc===3?-value:value)
+      }
+      result.ATK+=stats.ATK
+      result.DEF+=stats.DEF
+      sources.push({name:from.card.active_skill_name,stats})
+    }
+  }
+  result.guard=false
+  result.dodge=0
+  for(const owner of new Set([...line,...teamSlots])){
+    if(!owner.activeSkill) continue
+    const profile=combatProfile(owner)
+    if(!profile||(!line.includes(owner)&&!(profile.card.active_skill_turn>1))) continue
+    const stats={ATK:0,DEF:0}
+    for(const [kind,target,value,calc,filters] of profile.activeEffects){
+      if(![1,2,12,13,16].includes(target)) continue
+      if(target===1&&owner!==slot||target===16&&owner===slot) continue
+      if(target===12&&side!=='SUPER'||target===13&&side!=='EXTREME') continue
+      if(!filters.every(([type,id])=>type===1?card.category_ids?.includes(id):type===2&&!card.category_ids?.includes(id))) continue
+      const amount=calc===3?-value:value
+      if(kind===1||kind===2) stats[kind===1?'ATK':'DEF']+=amount
+      if(kind===78) result.guard=true
+      if(kind===91) result.dodge+=amount
+      if(kind===129) result.cancelLock=true
+    }
+    result.ATK+=stats.ATK
+    result.DEF+=stats.DEF
+    if(stats.ATK||stats.DEF) sources.push({name:profile.card.active_skill_name,stats})
+  }
+  return {...result,sources}
+}
+
 function passiveMode(slot){
-  const profile=localProfiles[slot.id]
+  const profile=combatProfile(slot)
   if(!slot.eza) return profile.combat
+  if(slot.form&&!profile.card.eza_passive_skill_description&&!profile.awakened.effects.length&&!profile.awakened.supports.length) return profile.combat
   return !slot.seza && profile.intermediate || profile.awakened
 }
 
@@ -20,7 +143,7 @@ function sphereCount(mask,data){
 function actorContext(data,slot,index){
   const interval=index===2?3:2
   const age=1+Math.floor((data.turn-1)/interval)*interval
-  const move=passiveMode(slot).moves.at(-1)||localProfiles[slot.id].combat.moves.at(-1)
+  const move=passiveMode(slot).moves.at(-1)||combatProfile(slot).combat.moves.at(-1)
   const orbs=slot.orbs??data.orbs??0
   return {...data,age,interval,orbs,color:slot.color||0,rainbow:Math.min(slot.rainbow||0,orbs),
     hasSuper:!!move,maxKiRate:move?.ki>=18?800:move?400:0}
@@ -54,7 +177,7 @@ function auraBonuses(line,data,card){
       const stats=bonusStats()
       if(kind===82) applyBonus(stats,3,y,y)
       else applyBonus(stats,kind,x,y)
-      sources.push({name:localProfiles[slot.id].card.name,stats,flat:calc===0&&kind<=3})
+      sources.push({name:combatProfile(slot).card.name,stats,flat:calc===0&&kind<=3})
     }
   }
   return {sources,missing}

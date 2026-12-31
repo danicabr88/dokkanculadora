@@ -90,6 +90,19 @@ def profile(i):
     api(f'estadisticas/{i}', f'card-stats-with-hp?p_card_id={i}')
 
 
+def update_forms():
+    forms = {}
+    for path in (data/'fichas').glob('*.json'):
+        for card in read(path):
+            forms.update(zip(card.get('transformation_ids') or [], card.get('transformation_names') or []))
+    def fetch(i):
+        rows = api(f'formas/{i}', f'card?code={i}')
+        if rows and rows[0]['id'] == i:
+            picture((str(i)[:-1]+'0', forms[i]))
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(fetch, sorted(forms, reverse=True)))
+
+
 def picture(pair):
     i, name = pair
     download(root / f'imagenes/personajes/{i}-{slug(name)}.png',
@@ -264,6 +277,7 @@ def run():
 if __name__ == '__main__':
     from generar import generate
     run()
+    update_forms()
     enrich()
     save(data/'pendientes.json', compact(errors))
     generate()

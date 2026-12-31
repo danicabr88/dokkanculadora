@@ -1,4 +1,4 @@
-const cacheName='dokal-local-d061e381a724cfa6'
+const cacheName='dokal-local-60a681afed29f651'
 const files=['./index.html','./planner.css','./planner.js','./offense.js','./languages.js','./damage.js','./dokkan.js','./events.js','./datos/combates.js','./datos/personajes.js','./icon.svg','./manifest.webmanifest']
 files.push('./icon192.png','./icon512.png','./team.js','./simulation.js')
 self.addEventListener('install',e=>e.waitUntil((async()=>{

@@ -309,7 +309,7 @@ function drawTeam(){
         const more=()=>{
           for(const c of options.splice(0,25)){
             const entry=button(types[c.element%10]+' · '+c.name+' · '+c.subname+' #'+c.id,()=>{
-              for(const key of ['supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
+              for(const key of ['form','formBonus','field','activeSkill','formTurn','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
               s.id=c.id
               s.eza=false; s.seza=false
               finishSelection()
@@ -336,7 +336,7 @@ function drawTeam(){
       input.placeholder=t('Nombre, categoría o ID','Name, category or ID')
       row.append(input,filters,matches)
       if(i===1&&teamSlots[0].id) row.append(button(t('Mismo líder','Same leader'),()=>{
-        for(const key of ['supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
+        for(const key of ['form','formBonus','field','activeSkill','formTurn','supers','orbs','rainbow','color','priorHits','aa','evade']) delete s[key]
         s.id=teamSlots[0].id
         s.eza=teamSlots[0].eza; s.seza=!!teamSlots[0].seza
         s.potential=teamSlots[0].potential
@@ -551,8 +551,8 @@ function quickCondition(test,slot,data,time){
   if(type===3&&[3,4,6].includes(time)) return a<=data.maxKiRate
   if(type===5) return data.turn>a
   if(type===55&&a>0) return data.age>a
-  if(type===67&&a===0) return data.line.every(s=>localProfiles[s.id].card.category_ids?.includes(b))
-  if(type===67&&a===2&&[32,64].includes(b)) return data.line.every(s=>(localProfiles[s.id].card.element>=20)===(b===64))
+  if(type===67&&a===0) return data.line.every(s=>combatProfile(s).card.category_ids?.includes(b))
+  if(type===67&&a===2&&[32,64].includes(b)) return data.line.every(s=>(combatProfile(s).card.element>=20)===(b===64))
   if(type===15) return data.enemies>=a
   if(type===16) return data.enemies<a
   if(type===51) return data.age<=a
@@ -563,10 +563,10 @@ function quickCondition(test,slot,data,time){
   if(type===40&&time===5) return data.hasSuper
   if(type===46&&[32,64].includes(b)){
     if(a===1&&c===1&&data.enemies===1) return data.side===(b===64?'EXTREME':'SUPER')
-    if(a===0||a===2) return (a===0?teamSlots:data.line).filter(s=>(localProfiles[s.id].card.element>=20)===(b===64)).length>=c
+    if(a===0||a===2) return (a===0?teamSlots:data.line).filter(s=>(combatProfile(s).card.element>=20)===(b===64)).length>=c
   }
   if(type===19) return slot===a
-  if(type===34&&(a===0||a===2)) return (a===0?teamSlots:data.line).filter(s=>localProfiles[s.id].card.category_ids?.includes(b)).length>=c
+  if(type===34&&(a===0||a===2)) return (a===0?teamSlots:data.line).filter(s=>combatProfile(s).card.category_ids?.includes(b)).length>=c
   return null
 }
 
@@ -625,8 +625,10 @@ function enemyPatterns(boss,turn,hp){
 
 // Independent opening turns. Slot 2 gets the union of both adjacent link sets.
 function quickMember(slot,line,i,data){
-  const {card,final}=member(slot)
-  const p=localProfiles[slot.id]
+  const {final}=member(slot)
+  const p=combatProfile(slot)
+  const {card}=p
+  const manual=activeBonuses(slot,line)
   const mode=passiveMode(slot)
   const moves=mode.moves.length?mode.moves:p.combat.moves
   const first=moves.at(-1), extra=moves[0]
@@ -634,7 +636,7 @@ function quickMember(slot,line,i,data){
   const {interval}=data
   const item=itemEffect({...data,player:types[card.element%10]})
   const active=p.links.filter(([name])=>line.some((other,j)=>{
-    const peer=localProfiles[other.id]
+    const peer=combatProfile(other)
     return Math.abs(i-j)===1&&card.name!==peer.card.name&&peer.links.some(([n])=>n===name)
   }))
   const links={ATK:0,DEF:0},superLinks={ATK:0,DEF:0}
@@ -732,10 +734,12 @@ function quickMember(slot,line,i,data){
   let stackDef=0,stackAtk=0
   const history=[]
   for(let turn=data.turn-interval;turn>0;turn-=interval){
-    const predicted=quickMember(slot,line,i,{...data,turn,historyOnly:true})
+    const previous=slot.form&&turn<slot.formTurn?{...slot,form:0,activeSkill:false}:slot
+    const priorMoves=previous===slot?moves:passiveMode(previous).moves
+    const predicted=quickMember(previous,line,i,{...data,turn,historyOnly:true})
     const count=slot.supers?.[turn]??predicted
     history.push({turn,count,predicted})
-    for(const [move,n] of [[first,Math.min(1,count)],[extra,Math.max(0,count-1)]]){
+    for(const [move,n] of [[priorMoves.at(-1),Math.min(1,count)],[priorMoves[0],Math.max(0,count-1)]]){
       for(const [duration,a,d] of move?.boosts||[]){
         if(data.turn-turn>=duration) continue
         stackDef+=n*d
@@ -774,7 +778,8 @@ function quickMember(slot,line,i,data){
     const initial=Math.floor(final[k]*(100+start[k]+proc[k])/100)+flat[k]
     const onImpact=k==='DEF'?(receiving?receivingDef:state.received?lastingDef:0):0
     const phase=Math.floor(initial*(1+(onImpact+bonus[k]+(state.attacked?attack[k]:0))/100))+added[k]+(state.attacked?lateFlat[k]:0)
-    return Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
+    const linked=Math.max(0,Math.floor(phase*(1+(links[k]+(state.attacked&&first?superLinks[k]:0))/100)*(1+(item[k.toLowerCase()]||0)/100)))
+    return Math.floor(linked*(100+manual[k])/100)
   }
   function defense(state,receiving=false){
     const raises=stackDef+(state.attacked?(first?.defense||0)+state.extras*(extra?.defense||0):0)
@@ -784,18 +789,19 @@ function quickMember(slot,line,i,data){
   const power=first?Math.floor(base('ATK',{...before,attacked:true})*(p.kiMax||100)/100*(first.power+first.atk+stackAtk)/100):null
   const passive=(slot.eza&&!slot.seza&&p.intermediatePassive)||(slot.eza&&card.eza_passive_skill_description)||card.passive_skill_description||''
   function evasion(state){
-    if(data.noDodge) return 0
-    const chance=Math.max(0,Math.min(100,start.dodge+changes(state).bonus.dodge+(state.attacked?attack.dodge:0)))
+    if(data.noDodge&&!manual.cancelLock) return 0
+    const chance=Math.max(0,Math.min(100,manual.dodge+start.dodge+changes(state).bonus.dodge+(state.attacked?attack.dodge:0)))
     return Math.round((chance+(100-chance)*evade/100)*100)/100
   }
   function mitigation(state){
     const {bonus}=changes(state)
-    return {guard:start.guard||bonus.guard||(state.attacked&&attack.guard),
+    return {guard:manual.guard||start.guard||bonus.guard||(state.attacked&&attack.guard),
       dr:Math.max(0,Math.min(100,dr+start.dr+bonus.dr+(state.attacked?attack.dr:0)))}
   }
   function receive(value,state,def){
-    return loss({type:data.type,side:data.side,player:types[card.element%10],group:card.element>=20?'EXTREME':'SUPER',
+    const hit=loss({type:data.type,side:data.side,player:types[card.element%10],group:card.element>=20?'EXTREME':'SUPER',
       ...mitigation(state),off:0,res:0,def},value)
+    return hit===132?hit:Math.floor(hit*(100+manual.received)/100)
   }
   // Compare identical supers after one landed hit before attacking.
   const guarded=state=>mitigation(state).guard||beats[types[card.element%10]]===data.type
@@ -810,7 +816,7 @@ function quickMember(slot,line,i,data){
   }
   return {normalHit,card,active,links,superLinks,atk,power,def,after,possible,guaranteed,rolls,passive,...mitigation(before),
     dodge:evasion(before),afterDodge:evasion(afterState(0)),unknown,stackDef,stackAtk,history,
-    sources:aura.sources,firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
+    sources:[...aura.sources,...manual.sources],firstHitDef,postHitDef,afterHit,hitChangesDef,defense,evasion,receive,combo,procs,
     guarded,afterMitigation:mitigation(afterState(0))}
 }
 
@@ -923,6 +929,94 @@ function verificationPanel(box,add,data,boss,rows,hp){
 }
 const observedDef=new Map()
 
+function formControls(detail,add,slot,rotation,index,turn){
+  const base=localProfiles[slot.id].card
+  const profile=combatProfile(slot)
+  const card=profile.card
+  const id='manual-'+rotation+'-'+index+'-'
+  function bind(input,key,change){
+    input.id=id+key
+    input.oninput=e=>e.stopPropagation()
+    input.onchange=e=>{
+      e.stopPropagation()
+      change()
+      saveTeam()
+      const next=document.getElementById(input.id)
+      if(next){
+        next.closest('details').open=true
+        next.focus({preventScroll:true})
+      }
+    }
+  }
+  function toggle(key,label,change){
+    const row=add(detail,'label','','skillToggle')
+    const input=add(row,'input','')
+    input.type='checkbox'
+    input.checked=!!slot[key]
+    row.append(label)
+    bind(input,key,()=>{
+      if(input.checked) slot[key]=true
+      else delete slot[key]
+      change?.(input.checked)
+    })
+  }
+  const info=text=>{if(text) add(detail,'p',text,'skillInfo')}
+  const forms=(base.transformation_ids||[]).map(key=>localForms[key]?.card).filter(Boolean)
+  if(forms.length){
+    const select=add(add(detail,'label',t('Forma del personaje','Character form')),'select','')
+    select.add(new Option(t('Base · ','Base · ')+localName(base.name),0,false,card===base))
+    forms.forEach((f,n)=>select.add(new Option((n+1)+'. '+localName(f.name)+' · '+types[f.element%10]+' #'+f.id,f.id,false,f===card)))
+    bind(select,'form',()=>{
+      delete slot.activeSkill
+      delete slot.formBonus
+      if(+select.value){
+        slot.form=+select.value
+        slot.formTurn=turn
+        if(formActivation(slot)?.activeEffects.some(([k,target])=>target===1&&[1,2].includes(k))) slot.formBonus=true
+      }else{
+        delete slot.form
+        delete slot.formTurn
+      }
+    })
+    const origin=formActivation(slot)
+    if(origin?.activeEffects.some(([k,target])=>target===1&&[1,2].includes(k))){
+      toggle('formBonus',t('Bono de transformación · ','Transformation boost · ')+origin.card.active_skill_name)
+      info(origin.card.active_skill_effect)
+    }
+    if(card!==base&&turn>1){
+      const since=add(add(detail,'label',t('Turno del cambio','Form change turn')),'select','')
+      for(let n=1;n<=turn;n++) since.add(new Option(n,n,false,n===Math.min(turn,slot.formTurn||1)))
+      bind(since,'since',()=>slot.formTurn=+since.value)
+    }
+    if(base.standby_skill_name) info(t('Espera · ','Standby · ')+base.standby_skill_name+' · '+base.standby_skill_effect)
+  }
+  if(base.dokkan_field_id){
+    toggle('field',t('Campo activo · ','Active domain · ')+base.dokkan_field_name,enabled=>{
+      if(enabled) for(const other of teamSlots) if(other!==slot) delete other.field
+    })
+    info(base.dokkan_field_description)
+  }
+  if(card.active_skill_name||card.active_skill_effect){
+    const name=card.active_skill_name||t('Habilidad activa','Active skill')
+    const changesForm=profile.activeEffects.some(([kind])=>kind===103||kind===79)
+    if(changesForm&&forms.length) info(name+t(' · Selecciona la forma arriba.',' · Select the form above.'))
+    else if(!base.dokkan_field_id||profile.activeEffects.length){
+      toggle('activeSkill',t('Activa · ','Active · ')+name)
+    }
+    info(card.active_skill_effect)
+    if(card.active_skill_condition) info(t('Requisito · ','Condition · ')+card.active_skill_condition)
+    if(slot.activeSkill){
+      const labels={1:'ATK',2:'DEF',4:'HP',78:t('guardia','guard'),91:t('esquiva','dodge'),129:t('anulación del bloqueo de esquiva','dodge lock immunity')}
+      const applied=[...new Set(profile.activeEffects.filter(([k,target])=>labels[k]&&[1,2,12,13,16,20].includes(target)).map(([k])=>labels[k]))]
+      if(profile.activeEffects.some(([k,target])=>k===1&&[3,4].includes(target))) applied.push(t('reducción de ATK si el jefe lo permite','enemy ATK reduction unless immune'))
+      info(applied.length?t('Se calculan solo estos efectos según el objetivo · ','Only these effects are calculated per target · ')+applied.join(', '):t('Activación registrada sin cambios numéricos en la tabla.','Activation recorded without numerical changes to the table.'))
+    }
+  }
+  for(const [n,name] of (card.finish_skill_names||[]).entries()){
+    info(t('Remate (informativo) · ','Finisher (reference only) · ')+name+' · '+(card.finish_skill_effects?.[n]||''))
+  }
+}
+
 function drawQuick(data,boss,moves){
   const box=$('#quick')
   box.replaceChildren()
@@ -941,7 +1035,8 @@ function drawQuick(data,boss,moves){
   const noDodge=data.cancel||skills.some(s=>!s.causality_conditions&&s.probability===100)
   const enemies=catalog[data.eventId]?.enemies?.filter(b=>b.path===boss?.path&&b.stage===boss?.stage&&b.phase===boss?.phase).length||1
   data={...data,...quickSettings,noDodge,enemies}
-  const hp=Math.ceil(teamSlots.reduce((sum,s)=>sum+member(s).final.HP,0)*data.hpPercent/100)
+  const maxHP=teamSlots.reduce((sum,s)=>sum+member(s).final.HP,0)
+  const hp=Math.ceil(maxHP*data.hpPercent/100)
   add(box,'h2',t('Vida disponible','Available health')+' · '+fmt(hp)+' HP')
   const options=add(box,'div','','pair')
   function choose(parent,key,label,count){
@@ -958,7 +1053,7 @@ function drawQuick(data,boss,moves){
   choose(options,'turn',t('Turno de la fase','Phase turn'),30)
   choose(options,'hpPercent',t('Vida inicial','Starting HP'),100)
   choose(options,'orbs',t('Esferas por carta','Orbs per card'),23)
-  if(noDodge) add(box,'p',t('Esquiva anulada','Dodge disabled'),'amber')
+  if(noDodge) add(box,'p',t('Esquiva anulada salvo inmunidad','Dodge disabled unless immune'),'amber')
   else if(skills.length) add(box,'p',t('Anulación condicional de esquiva sin aplicar','Conditional dodge cancellation excluded'),'amber')
   if(boss?.complexAI) choose(box,'enemyPercent',t('Vida del jefe','Boss HP'),100)
   const rules=bossAtkRules(boss)
@@ -1006,6 +1101,15 @@ function drawQuick(data,boss,moves){
     }
   }
   const bonus=bossAtkBonus(rules,data.turn,counters)
+  const field=activeField()
+  if(field){
+    const opponent=(localProfiles[boss.resourceId]||localForms[boss.resourceId])?.card
+    const effect=fieldBonus(field.dokkan_field_id,data.side,opponent?.category_names)
+    bonus.pct+=effect.ATK
+    add(box,'p',t('Campo activo · ','Active domain · ')+field.dokkan_field_name,'green')
+    if(!opponent&&/Category/.test(field.dokkan_field_description))
+      add(box,'p',t('Categorías del jefe desconocidas. Se omiten sus bonos por categoría.','Boss categories unknown. Its category bonuses are excluded.'),'amber')
+  }
   if(rules.length){
     const summary=t('ATK del jefe ','Boss ATK ')+(bonus.pct>=0?'+':'')+bonus.pct+'%'+(bonus.flat?' +'+fmt(bonus.flat):'')
     add(box,'p',summary+(rules.some(r=>/^(done|taken):/.test(r.key))?t(' · Cuenta solo los ataques anteriores al golpe que quieres comprobar.',' · Count only attacks before the hit being checked.'):' '),'amber')
@@ -1046,8 +1150,13 @@ function drawQuick(data,boss,moves){
   const comparisons=[]
   for(const [r,positions] of [[1,[0,1,4]],[2,[2,3,5]]]){
     const slots=positions.map(pos=>teamSlots.find(s=>s.pos===pos))
-    const line=slots.map((s,i)=>quickMember(s,slots,i,data))
+    const effects=rotationEffects(slots,boss,data.turn,data.hpPercent)
+    const rotationHP=Math.ceil(maxHP*effects.hpPercent/100)
+    const line=slots.map((s,i)=>quickMember(s,slots,i,{...data,hpPercent:effects.hpPercent}))
     add(box,'h3',t('Rotación ','Rotation ')+r)
+    if(rotationHP!==hp) add(box,'p',t('Vida tras las activas · ','HP after actives · ')+fmt(rotationHP)+' HP')
+    if(effects.blocked) add(box,'p',t('El jefe es inmune a la reducción de ATK.','Boss is immune to ATK reduction.'),'amber')
+    if(effects.reduction) add(box,'p',t('ATK del jefe −','Boss ATK −')+effects.reduction+'%')
     const grid=add(box,'div','','rotationGrid')
     function defenseRows(parent,u){
       const list=add(parent,'div','','defStages')
@@ -1091,6 +1200,7 @@ function drawQuick(data,boss,moves){
       }
       add(selectSlot,'span',(i+1)+' · '+localName(unit.card.name))
       tile.append(selectSlot)
+      if(slots[i].activeSkill||slots[i].formBonus||slots[i].field) add(tile,'small',[(slots[i].activeSkill||slots[i].formBonus)?t('Activa','Active'):null,slots[i].field?t('Campo','Domain'):null].filter(Boolean).join(' · '),'green')
       add(tile,'small',unit.active.length+(unit.active.length===1?t(' enlace',' link'):t(' enlaces',' links')))
       defenseRows(tile,unit)
       const attacks=add(tile,'div','','defStageTitle attackRange')
@@ -1103,8 +1213,8 @@ function drawQuick(data,boss,moves){
           add(hits,'small',label)
           const row=add(hits,'strong','')
           const value=post=>{
-            const n=unit.normalHit(atk,post)
-            const lethal=(n===132?9:n)>=hp
+            const n=unit.normalHit(Math.floor(atk*(100-effects.reduction)/100),post)
+            const lethal=(n===132?9:n)>=rotationHP
             const amount=add(row,'span',damageLabel(n),lethal?'red':'')
             if(lethal) amount.title=t('KO de un golpe','One-hit KO')
           }
@@ -1127,7 +1237,7 @@ function drawQuick(data,boss,moves){
     line.forEach((unit,i)=>{
       const select=add(change,'select','')
       select.setAttribute('aria-label',positionName(positions[i]))
-      teamSlots.forEach((s,j)=>select.add(new Option((i+1)+' · '+localProfiles[s.id].card.name+' #'+s.id+' · '+slotName(j),j,false,s===slots[i])))
+      teamSlots.forEach((s,j)=>select.add(new Option((i+1)+' · '+combatProfile(s).card.name+' #'+s.id+' · '+slotName(j),j,false,s===slots[i])))
       select.oninput=e=>{
         e.stopPropagation()
         const other=teamSlots[+select.value]
@@ -1138,7 +1248,8 @@ function drawQuick(data,boss,moves){
     })
     line.forEach((u,i)=>{
       const detail=add(box,'details','')
-      add(detail,'summary',(i+1)+' · '+u.card.name+' · '+u.active.length+t(' enlaces',' links')+' · DEF '+fmt(u.def)+' → '+fmt(u.after(0))+' → '+fmt(u.after(u.possible)))
+      add(detail,'summary',(i+1)+'. '+localName(u.card.name)+t(' · Calculador manual',' · Manual calculator'))
+      formControls(detail,add,slots[i],r,i,data.turn)
       defenseRows(detail,u)
       add(detail,'p','ATK '+fmt(u.atk)+' → '+(u.power==null?'—':fmt(u.power)))
       add(detail,'p',t('Esquiva ','Dodge ')+u.dodge+'% → '+u.afterDodge+'%')
@@ -1205,8 +1316,5 @@ function drawQuick(data,boss,moves){
     })
   }
   verificationPanel(box,add,data,boss,comparisons,hp)
-  add(box,'p',t('El porcentaje destacado usa solo los casos con súper, si los hay. El general incluye todos los turnos. Los súper se agrupan en el puesto elegido, antes del slot 1 o después del 2 o 3.','The highlighted rate uses super trials when available. Overall includes every trial. Supers land together before slot 1 or after slot 2 or 3.'))
-  add(box,'p',t('Estimación con Ki máximo y enlaces 10. Ajusta niveles de potencial e historial en cada carta. Un 100 % observado no garantiza sobrevivir.','Estimated at max Ki and level 10 links. Edit potential levels and history per card. An observed 100% is not a guarantee.'),'amber')
+  add(box,'p',t('Ki máximo y enlaces al nivel 10. Ajusta la forma y las habilidades en el calculador manual. Desmarca los efectos cuando terminen.','Max Ki and level 10 links. Adjust forms and skills in the manual calculator. Uncheck effects when they expire.'))
 }
-
-
