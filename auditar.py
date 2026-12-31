@@ -100,7 +100,8 @@ def analyze(key, card, profile, suffix):
 
 
 def main():
-    profiles = json.loads((data/'personajes.js').read_bytes().split(b'=',1)[1])
+    profiles = json.loads(next(l for l in (data/'personajes.js').read_bytes().splitlines()
+                               if l.startswith(b'const localProfiles=')).split(b'=',1)[1])
     cards = json.loads(next(l for l in (root/'events.js').read_bytes().splitlines()
                             if l.startswith(b'const localCards=')).split(b'=',1)[1])
     lookup = {str(c['id']):c.get('real_id') for c in cards}
